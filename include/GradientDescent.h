@@ -29,6 +29,18 @@ public:
         return learning_rate_;
     }
 
+    void set_learning_rate(float learning_rate) {
+        if (!std::isfinite(learning_rate) ||
+            learning_rate <= 0.0f) {
+            throw std::invalid_argument(
+                "Learning rate must be a positive finite number"
+        );
+    }
+
+    learning_rate_ = learning_rate;
+}
+
+
 private:
     float learning_rate_;
 };

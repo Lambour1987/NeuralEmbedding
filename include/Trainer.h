@@ -12,6 +12,7 @@
 #include <vector>
 #include <algorithm>
 #include <functional>
+#include <limits>
 
 //30-11-26
 using EpochCallback = std::function<void(
@@ -64,7 +65,9 @@ public:
         const std::vector<Tensor>& inputs,
         const std::vector<Tensor>& targets,
         std::size_t epochs,
-        EpochCallback callback = {}
+        EpochCallback callback = {},
+        std::size_t start_epoch = 0
+
     ) const {
         if (inputs.empty()) {
             throw std::invalid_argument(
@@ -104,7 +107,7 @@ public:
 
             loss_history.push_back(average_loss);
             if (callback) {
-            callback(epoch + 1, network, average_loss);
+                callback(start_epoch + epoch + 1, network, average_loss);
 }
         }
 
@@ -121,7 +124,9 @@ public:
         const std::vector<Tensor>& targets,
         std::size_t epochs,
         std::size_t batch_size,
-        EpochCallback callback = {}
+        EpochCallback callback = {},
+        std::size_t start_epoch = 0
+
     ) const {
         if (network.size() == 0) {
             throw std::logic_error(
@@ -144,6 +149,13 @@ public:
         if (epochs == 0) {
             throw std::invalid_argument(
                 "Number of epochs must be greater than zero"
+            );
+        }
+
+        if (epochs >
+            std::numeric_limits<std::size_t>::max() - start_epoch) {
+            throw std::invalid_argument(
+            "Epoch range exceeds supported limit"
             );
         }
 
@@ -246,7 +258,7 @@ public:
 
             loss_history.push_back(average_epoch_loss);
             if (callback) {
-            callback(epoch + 1, network, average_epoch_loss);
+            callback(start_epoch + epoch + 1, network, average_epoch_loss);
 }
         }
 

@@ -258,10 +258,12 @@ endif()
 
 
 # Neural network training demo
+
 add_executable(
     training_demo
     src/training_demo.cpp
     src/ModelSerializer.cpp
+    src/TrainingCheckpoint.cpp
 )
 
 target_include_directories(
@@ -337,6 +339,30 @@ add_executable(
     tests/test_model_serializer.cpp
     src/ModelSerializer.cpp
 )
+# Training Checkpoint tests
+add_executable(
+    test_training_checkpoint
+    tests/test_training_checkpoint.cpp
+    src/TrainingCheckpoint.cpp
+    src/ModelSerializer.cpp
+)
+
+target_include_directories(
+    test_training_checkpoint
+    PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME TrainingCheckpointTests
+    COMMAND test_training_checkpoint
+)
+
+if(MSVC)
+    target_compile_options(test_training_checkpoint PRIVATE /W4)
+else()
+    target_compile_options(test_training_checkpoint PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 target_include_directories(
     test_model_serializer PRIVATE
@@ -356,3 +382,4 @@ else()
         -Wall -Wextra -Wpedantic
     )
 endif()
+

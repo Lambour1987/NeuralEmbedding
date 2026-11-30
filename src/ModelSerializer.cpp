@@ -6,10 +6,8 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
-#include <limits>
 #include <stdexcept>
 #include <vector>
-
 #include <utility>
 
 namespace {
@@ -24,7 +22,6 @@ constexpr std::uint64_t MAX_LAYERS = 1024;
 constexpr std::uint32_t MAX_TENSOR_RANK = 8;
 constexpr std::uint64_t MAX_TENSOR_ELEMENTS = 10'000'000;
 
-// Schrijf een vaste hoeveelheid bytes.
 template <typename T>
 void write_value(std::ostream& stream, const T& value) {
     stream.write(
@@ -33,13 +30,10 @@ void write_value(std::ostream& stream, const T& value) {
     );
 
     if (!stream) {
-        throw std::runtime_error(
-            "Failed to write checkpoint"
-        );
+        throw std::runtime_error("Failed to write checkpoint");
     }
 }
 
-// Lees een vaste hoeveelheid bytes.
 template <typename T>
 T read_value(std::istream& stream) {
     T value{};
@@ -66,15 +60,11 @@ void write_tensor(
     const auto& data = tensor.data();
 
     if (shape.empty() || shape.size() > MAX_TENSOR_RANK) {
-        throw std::invalid_argument(
-            "Tensor rank is not supported"
-        );
+        throw std::invalid_argument("Tensor rank is not supported");
     }
 
     if (data.size() > MAX_TENSOR_ELEMENTS) {
-        throw std::invalid_argument(
-            "Tensor contains too many elements"
-        );
+        throw std::invalid_argument("Tensor contains too many elements");
     }
 
     write_value(
@@ -154,17 +144,15 @@ Tensor read_tensor(std::istream& stream) {
 
 } // namespace
 
+
+// --------------------------------------------------
+// SAVE: bestand openen
+// --------------------------------------------------
+
 void ModelSerializer::save(
     const Sequential& network,
     const std::string& filename
 ) const {
-    if (network.size() == 0 ||
-        network.size() > MAX_LAYERS) {
-        throw std::invalid_argument(
-            "Network has an unsupported number of layers"
-        );
-    }
-
     std::ofstream file(
         filename,
         std::ios::binary | std::ios::trunc
@@ -176,34 +164,7 @@ void ModelSerializer::save(
         );
     }
 
-    file.write(MAGIC, sizeof(MAGIC));
-
-    if (!file) {
-        throw std::runtime_error(
-            "Failed to write checkpoint header"
-        );
-    }
-
-    write_value(file, FORMAT_VERSION);
-
-    write_value(
-        file,
-        static_cast<std::uint64_t>(network.size())
-    );
-
-    for (std::size_t i = 0; i < network.size(); ++i) {
-        const LayerType type = network.layer_type(i);
-
-        write_value(
-            file,
-            static_cast<std::uint8_t>(type)
-        );
-
-        write_value(file, network.negative_slope(i));
-
-        write_tensor(file, network.weights(i));
-        write_tensor(file, network.bias(i));
-    }
+    save(network, file);
 
     file.flush();
 
@@ -213,6 +174,57 @@ void ModelSerializer::save(
         );
     }
 }
+
+
+// --------------------------------------------------
+// SAVE: modelgegevens naar stream schrijven
+// --------------------------------------------------
+
+void ModelSerializer::save(
+    const Sequential& network,
+    std::ostream& stream
+) const {
+    if (network.size() == 0 ||
+        network.size() > MAX_LAYERS) {
+        throw std::invalid_argument(
+            "Network has an unsupported number of layers"
+        );
+    }
+
+    stream.write(MAGIC, sizeof(MAGIC));
+
+    if (!stream) {
+        throw std::runtime_error(
+            "Failed to write checkpoint header"
+        );
+    }
+
+    write_value(stream, FORMAT_VERSION);
+
+    write_value(
+        stream,
+        static_cast<std::uint64_t>(network.size())
+    );
+
+    for (std::size_t i = 0; i < network.size(); ++i) {
+        const LayerType type = network.layer_type(i);
+
+        write_value(
+            stream,
+            static_cast<std::uint8_t>(type)
+        );
+
+        write_value(stream, network.negative_slope(i));
+
+        write_tensor(stream, network.weights(i));
+        write_tensor(stream, network.bias(i));
+    }
+}
+
+
+// --------------------------------------------------
+// LOAD: bestand openen
+// --------------------------------------------------
 
 void ModelSerializer::load(
     Sequential& network,
@@ -229,11 +241,23 @@ void ModelSerializer::load(
         );
     }
 
+    load(network, file);
+}
+
+
+// --------------------------------------------------
+// LOAD: modelgegevens uit stream lezen
+// --------------------------------------------------
+
+void ModelSerializer::load(
+    Sequential& network,
+    std::istream& stream
+) const {
     char magic[sizeof(MAGIC)]{};
 
-    file.read(magic, sizeof(magic));
+    stream.read(magic, sizeof(magic));
 
-    if (!file || magic[0] != MAGIC[0] ||
+    if (!stream || magic[0] != MAGIC[0] ||
         magic[1] != MAGIC[1] ||
         magic[2] != MAGIC[2] ||
         magic[3] != MAGIC[3] ||
@@ -247,7 +271,7 @@ void ModelSerializer::load(
     }
 
     const std::uint32_t version =
-        read_value<std::uint32_t>(file);
+        read_value<std::uint32_t>(stream);
 
     if (version != FORMAT_VERSION) {
         throw std::runtime_error(
@@ -256,7 +280,7 @@ void ModelSerializer::load(
     }
 
     const std::uint64_t layer_count =
-        read_value<std::uint64_t>(file);
+        read_value<std::uint64_t>(stream);
 
     if (layer_count == 0 || layer_count > MAX_LAYERS) {
         throw std::runtime_error(
@@ -269,7 +293,7 @@ void ModelSerializer::load(
 
     for (std::uint64_t i = 0; i < layer_count; ++i) {
         const std::uint8_t raw_type =
-            read_value<std::uint8_t>(file);
+            read_value<std::uint8_t>(stream);
 
         if (raw_type >
             static_cast<std::uint8_t>(LayerType::LeakyReLU)) {
@@ -281,7 +305,7 @@ void ModelSerializer::load(
         const LayerType type =
             static_cast<LayerType>(raw_type);
 
-        const float slope = read_value<float>(file);
+        const float slope = read_value<float>(stream);
 
         if (!std::isfinite(slope)) {
             throw std::runtime_error(
@@ -289,8 +313,8 @@ void ModelSerializer::load(
             );
         }
 
-        Tensor weights = read_tensor(file);
-        Tensor bias = read_tensor(file);
+        Tensor weights = read_tensor(stream);
+        Tensor bias = read_tensor(stream);
 
         parameters.push_back({
             type,
@@ -300,14 +324,13 @@ void ModelSerializer::load(
         });
     }
 
-    // Extra bytes wijzen op een ongeldig bestandsformaat.
-    if (file.peek() != std::char_traits<char>::eof()) {
+    // Controleer of er onverwachte extra bytes zijn.
+    if (stream.peek() != std::char_traits<char>::eof()) {
         throw std::runtime_error(
             "Checkpoint contains unexpected trailing data"
         );
     }
 
-    // Pas parameters pas toe nadat het volledige bestand
-    // succesvol is gelezen en gecontroleerd.
+    // Pas parameters pas toe na volledige validatie.
     network.set_parameters(parameters);
 }
