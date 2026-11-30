@@ -397,3 +397,18 @@ add_test(
     NAME MomentumTests
     COMMAND test_momentum
 )
+
+add_executable(
+    test_adam
+    tests/test_adam.cpp
+)
+
+target_include_directories(
+    test_adam
+    PRIVATE include
+)
+
+add_test(
+    NAME AdamTests
+    COMMAND test_adam
+)
