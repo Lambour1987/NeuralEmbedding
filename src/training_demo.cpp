@@ -7,13 +7,12 @@
 #include "Evaluator.h"
 #include "ModelSerializer.h"
 
-#include <iomanip>
 #include <iostream>
 #include <vector>
 #include <iomanip>
 #include <cmath>
 #include <stdexcept>
-
+#include <string>
 
 
 Sequential create_network(unsigned int seed = 2026u) {
@@ -380,8 +379,15 @@ int main() {
     );
 
     // Learning rate blijft 0.1.
+    // Optimizer en trainer
     GradientDescent optimizer(0.1f);
     Trainer trainer;
+
+    // Model checkpoint configuratie
+    ModelSerializer serializer;
+
+    const std::string checkpoint_file =
+    "mini_batch_relu.nnckpt";
 
     constexpr std::size_t epochs = 3;
     //25-11-26: tijdelijk wijzigen van: constexpr std::size_t batch_size = 2; naar
@@ -395,6 +401,7 @@ int main() {
     std::vector<float> leaky_losses;
 
     constexpr std::size_t checkpoint_interval = 1;
+    constexpr std::size_t save_checkpoint_every = 1;
 
 // Training opdelen in blokken van 1 epochs.
 for (std::size_t checkpoint = 0;
@@ -415,6 +422,7 @@ for (std::size_t checkpoint = 0;
         online_losses.push_back(loss);
     }
 
+    
     // Mini-batch gradient descent.
     std::vector<float> mini_batch_chunk =
         trainer.train_mini_batch(
@@ -423,8 +431,29 @@ for (std::size_t checkpoint = 0;
             inputs,
             targets,
             checkpoint_interval,
-            batch_size
+            batch_size,
+            [&](std::size_t local_epoch,
+                const Sequential& current_network,
+                float loss) {
+
+                // Bereken het totale aantal afgeronde epochs.
+                const std::size_t completed_epochs =
+                    checkpoint + local_epoch;
+
+                // Sla het model op volgens de ingestelde frequentie.
+                if (completed_epochs % save_checkpoint_every == 0) {
+                    serializer.save(
+                        current_network,
+                        checkpoint_file
+                    );
+
+                    std::cout << "\n[Checkpoint] Model saved after epoch "
+                            << completed_epochs
+                            << " | Loss: " << loss << '\n';
+                }
+            }
         );
+
 
     for (float loss : mini_batch_chunk) {
         mini_batch_losses.push_back(loss);
@@ -571,11 +600,6 @@ for (std::size_t checkpoint = 0;
     // ==========================================
 
     std::cout << "\n=== Model checkpoint test ===\n";
-
-    ModelSerializer serializer;
-
-    const std::string checkpoint_file =
-        "mini_batch_relu.nnckpt";
 
     // 1. Voorspellingen van het oorspronkelijke netwerk bewaren.
     std::vector<Tensor> original_predictions;

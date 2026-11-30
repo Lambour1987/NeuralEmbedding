@@ -11,6 +11,14 @@
 #include <stdexcept>
 #include <vector>
 #include <algorithm>
+#include <functional>
+
+//30-11-26
+using EpochCallback = std::function<void(
+    std::size_t,
+    const Sequential&,
+    float
+)>;
 
 class Trainer {
 public:
@@ -55,7 +63,8 @@ public:
         const GradientDescent& optimizer,
         const std::vector<Tensor>& inputs,
         const std::vector<Tensor>& targets,
-        std::size_t epochs
+        std::size_t epochs,
+        EpochCallback callback = {}
     ) const {
         if (inputs.empty()) {
             throw std::invalid_argument(
@@ -94,6 +103,9 @@ public:
                 total_loss / static_cast<float>(inputs.size());
 
             loss_history.push_back(average_loss);
+            if (callback) {
+            callback(epoch + 1, network, average_loss);
+}
         }
 
         return loss_history;
@@ -108,7 +120,8 @@ public:
         const std::vector<Tensor>& inputs,
         const std::vector<Tensor>& targets,
         std::size_t epochs,
-        std::size_t batch_size
+        std::size_t batch_size,
+        EpochCallback callback = {}
     ) const {
         if (network.size() == 0) {
             throw std::logic_error(
@@ -232,9 +245,13 @@ public:
                 static_cast<float>(inputs.size());
 
             loss_history.push_back(average_epoch_loss);
+            if (callback) {
+            callback(epoch + 1, network, average_epoch_loss);
+}
         }
 
         return loss_history;
     }
 
 };
+

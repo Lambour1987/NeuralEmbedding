@@ -10,6 +10,11 @@
 #include <iostream>
 #include <vector>
 
+//30-11-26
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+
 // Maakt steeds hetzelfde netwerk met dezelfde beginparameters.
 Sequential create_network()
 {
@@ -47,6 +52,93 @@ Sequential create_network()
     );
 
     return network;
+}
+
+void test_training_callback()
+{
+    Sequential network = create_network();
+
+    const std::vector<Tensor> inputs = {
+        Tensor({-2.0f}, {1, 1}),
+        Tensor({-1.0f}, {1, 1}),
+        Tensor({ 0.0f}, {1, 1}),
+        Tensor({ 1.0f}, {1, 1}),
+        Tensor({ 3.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> targets = {
+        Tensor({4.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({0.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({9.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.1f);
+    Trainer trainer;
+
+    constexpr std::size_t epochs = 5;
+
+    std::size_t callback_count = 0;
+
+    const std::vector<float> losses =
+        trainer.train(
+            network,
+            optimizer,
+            inputs,
+            targets,
+            epochs,
+            [&](std::size_t epoch,
+                const Sequential& current_network,
+                float loss)
+            {
+                ++callback_count;
+
+                assert(epoch == callback_count);
+                assert(current_network.size() == 3);
+                assert(std::isfinite(loss));
+                assert(loss >= 0.0f);
+            }
+        );
+
+        assert(callback_count == epochs);
+assert(losses.size() == epochs);
+
+std::cout << "Online training callback test passed!\n";
+
+// ==========================================
+// Mini-batch callback test
+// ==========================================
+
+Sequential mini_batch_network = create_network();
+
+std::size_t mini_batch_callback_count = 0;
+
+const std::vector<float> mini_batch_losses =
+    trainer.train_mini_batch(
+        mini_batch_network,
+        optimizer,
+        inputs,
+        targets,
+        epochs,
+        2,
+        [&](std::size_t epoch,
+            const Sequential& current_network,
+            float loss)
+        {
+            ++mini_batch_callback_count;
+
+            assert(epoch == mini_batch_callback_count);
+            assert(current_network.size() == 3);
+            assert(std::isfinite(loss));
+            assert(loss >= 0.0f);
+        }
+    );
+
+    assert(mini_batch_callback_count == epochs);
+    assert(mini_batch_losses.size() == epochs);
+
+    std::cout << "Mini-batch callback test passed!\n";
 }
 
 // Print de voorspellingen na training.
@@ -97,6 +189,8 @@ int main()
         Tensor({1.0f}, {1, 1}),
         Tensor({9.0f}, {1, 1})
     };
+
+    test_training_callback();
 
     // Twee identieke netwerken met dezelfde beginparameters.
     Sequential online_network = create_network();
