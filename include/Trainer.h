@@ -27,7 +27,7 @@ public:
     // Geeft de loss van vóór de parameterupdate terug.
     float train_step(
         Sequential& network,
-        const GradientDescent& optimizer,
+        Optimizer& optimizer,
         const Tensor& input,
         const Tensor& target
     ) const {
@@ -61,7 +61,7 @@ public:
     // Iedere input/target-combinatie is één datapunt.
     std::vector<float> train(
         Sequential& network,
-        const GradientDescent& optimizer,
+        Optimizer& optimizer,
         const std::vector<Tensor>& inputs,
         const std::vector<Tensor>& targets,
         std::size_t epochs,
@@ -119,7 +119,7 @@ public:
     // Daarna vindt precies één parameterupdate plaats.
     std::vector<float> train_mini_batch(
         Sequential& network,
-        const GradientDescent& optimizer,
+        Optimizer& optimizer,
         const std::vector<Tensor>& inputs,
         const std::vector<Tensor>& targets,
         std::size_t epochs,

@@ -383,3 +383,17 @@ else()
     )
 endif()
 
+add_executable(
+    test_momentum
+    tests/test_momentum.cpp
+)
+
+target_include_directories(
+    test_momentum
+    PRIVATE include
+)
+
+add_test(
+    NAME MomentumTests
+    COMMAND test_momentum
+)
