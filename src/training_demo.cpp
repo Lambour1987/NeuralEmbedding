@@ -13,7 +13,7 @@
 #include "demo/NetworkFactory.h"
 #include "demo/NetworkDiagnostics.h"
 #include "demo/OptimizerComparison.h"
-#include "demo/OptimizerComparison.h"
+#include "demo/ModelCheckpointDemo.h"
 
 #include <iostream>
 #include <vector>
@@ -341,95 +341,102 @@ for (std::size_t checkpoint = 0;
                 leaky_network, inputs, targets
             ) << '\n';
 
-        // ==========================================
-    // MODEL CHECKPOINT: SAVE AND RESTORE
-    // ==========================================
+    //     // ==========================================
+    // // MODEL CHECKPOINT: SAVE AND RESTORE
+    // // ==========================================
 
-    std::cout << "\n=== Model checkpoint test ===\n";
+    // std::cout << "\n=== Model checkpoint test ===\n";
 
-    // 1. Voorspellingen van het oorspronkelijke netwerk bewaren.
-    std::vector<Tensor> original_predictions;
+    // // 1. Voorspellingen van het oorspronkelijke netwerk bewaren.
+    // std::vector<Tensor> original_predictions;
 
-    for (const Tensor& input : inputs) {
-        original_predictions.push_back(
-            mini_batch_network.forward(input)
-        );
-    }
+    // for (const Tensor& input : inputs) {
+    //     original_predictions.push_back(
+    //         mini_batch_network.forward(input)
+    //     );
+    // }
 
-    // 2. Het getrainde netwerk opslaan.
-    serializer.save(
+    // // 2. Het getrainde netwerk opslaan.
+    // serializer.save(
+    //     mini_batch_network,
+    //     checkpoint_file
+    // );
+
+    // std::cout << "Model saved: "
+    //           << checkpoint_file << '\n';
+
+    // // 3. Een nieuw netwerk met dezelfde architectuur maken.
+    // Sequential restored_network = create_network();
+
+    // // 4. De opgeslagen parameters terugladen.
+    // serializer.load(
+    //     restored_network,
+    //     checkpoint_file
+    // );
+
+    // std::cout << "Model restored successfully.\n";
+
+    // // 5. Voorspellingen vergelijken.
+    // bool predictions_match = true;
+
+    // for (std::size_t i = 0; i < inputs.size(); ++i) {
+    //     Tensor restored_prediction =
+    //         restored_network.forward(inputs[i]);
+
+    //     const float original_value =
+    //         original_predictions[i].data()[0];
+
+    //     const float restored_value =
+    //         restored_prediction.data()[0];
+
+    //     if (std::fabs(original_value - restored_value) > 1e-6f) {
+    //         predictions_match = false;
+    //     }
+    // }
+
+    // std::cout << "Predictions identical: "
+    //           << (predictions_match ? "YES" : "NO")
+    //           << '\n';
+
+    // if (!predictions_match) {
+    //     throw std::runtime_error(
+    //         "Checkpoint restoration changed predictions."
+    //     );
+    // }
+
+    // // 6. Ook de evaluatiescores vergelijken.
+    // const float original_mse =
+    //     evaluator.evaluate_mse(
+    //         mini_batch_network, inputs, targets
+    //     );
+
+    // const float restored_mse =
+    //     evaluator.evaluate_mse(
+    //         restored_network, inputs, targets
+    //     );
+
+    // std::cout << "Original MSE:  "
+    //           << original_mse << '\n';
+
+    // std::cout << "Restored MSE:  "
+    //           << restored_mse << '\n';
+
+    // if (std::fabs(original_mse - restored_mse) > 1e-6f) {
+    //     throw std::runtime_error(
+    //         "Checkpoint restoration changed the MSE."
+    //     );
+    // }
+
+    // std::cout << "Checkpoint verification successful!\n";
+
+    run_model_checkpoint_demo(
         mini_batch_network,
+        inputs,
+        targets,
+        serializer,
+        evaluator,
         checkpoint_file
     );
-
-    std::cout << "Model saved: "
-              << checkpoint_file << '\n';
-
-    // 3. Een nieuw netwerk met dezelfde architectuur maken.
-    Sequential restored_network = create_network();
-
-    // 4. De opgeslagen parameters terugladen.
-    serializer.load(
-        restored_network,
-        checkpoint_file
-    );
-
-    std::cout << "Model restored successfully.\n";
-
-    // 5. Voorspellingen vergelijken.
-    bool predictions_match = true;
-
-    for (std::size_t i = 0; i < inputs.size(); ++i) {
-        Tensor restored_prediction =
-            restored_network.forward(inputs[i]);
-
-        const float original_value =
-            original_predictions[i].data()[0];
-
-        const float restored_value =
-            restored_prediction.data()[0];
-
-        if (std::fabs(original_value - restored_value) > 1e-6f) {
-            predictions_match = false;
-        }
-    }
-
-    std::cout << "Predictions identical: "
-              << (predictions_match ? "YES" : "NO")
-              << '\n';
-
-    if (!predictions_match) {
-        throw std::runtime_error(
-            "Checkpoint restoration changed predictions."
-        );
-    }
-
-    // 6. Ook de evaluatiescores vergelijken.
-    const float original_mse =
-        evaluator.evaluate_mse(
-            mini_batch_network, inputs, targets
-        );
-
-    const float restored_mse =
-        evaluator.evaluate_mse(
-            restored_network, inputs, targets
-        );
-
-    std::cout << "Original MSE:  "
-              << original_mse << '\n';
-
-    std::cout << "Restored MSE:  "
-              << restored_mse << '\n';
-
-    if (std::fabs(original_mse - restored_mse) > 1e-6f) {
-        throw std::runtime_error(
-            "Checkpoint restoration changed the MSE."
-        );
-    }
-
-    std::cout << "Checkpoint verification successful!\n";
-
-
    
     // ==========================================
     // TRAINING CHECKPOINT: SAVE AND RESUME
@@ -693,95 +700,6 @@ for (std::size_t checkpoint = 0;
     std::cout << "\nTraining resume verification successful!\n";
     std::cout << "Complete training history restored successfully!\n";
 
-    // // --------------------------------------------------
-    // // Vergelijking: Gradient Descent vs Momentum vs Adam
-    // // --------------------------------------------------
-
-    // std::cout << "\n========================================\n";
-    // std::cout << " OPTIMIZER COMPARISON\n";
-    // std::cout << "========================================\n";
-
-    // constexpr std::size_t comparison_epochs = 200;
-    // constexpr std::size_t comparison_batch_size = 5;
-
-    // // Gradient Descent
-    // std::cout << "\nTraining with Gradient Descent...\n";
-
-    //     auto gd_losses = trainer.train_mini_batch(
-    //     gradient_descent_network,
-    //     comparison_gd,
-    //     inputs,
-    //     targets,
-    //     comparison_epochs,
-    //     comparison_batch_size
-    // );
-
-    // // Momentum
-    // std::cout << "Training with Momentum...\n";
-
-    // auto momentum_losses = trainer.train_mini_batch(
-    //     momentum_network,
-    //     comparison_momentum,
-    //     inputs,
-    //     targets,
-    //     comparison_epochs,
-    //     comparison_batch_size
-    // );
-
-    // // Adam
-    // std::cout << "Training with Adam...\n";
-
-    // auto adam_losses = trainer.train_mini_batch(
-    //     adam_network,
-    //     comparison_adam,
-    //     inputs,
-    //     targets,
-    //     comparison_epochs,
-    //     comparison_batch_size
-    // );
-
-    // // Resultaten vergelijken
-    // std::cout << "\n========== FINAL RESULTS ==========\n";
-
-    // std::cout << std::fixed << std::setprecision(8);
-
-    // std::cout << "Gradient Descent MSE: "
-    //         << evaluator.evaluate_mse(
-    //                 gradient_descent_network,
-    //                 inputs,
-    //                 targets
-    //             )
-    //         << '\n';
-
-    // std::cout << "Momentum MSE:         "
-    //         << evaluator.evaluate_mse(
-    //                 momentum_network,
-    //                 inputs,
-    //                 targets
-    //             )
-    //         << '\n';
-
-    // std::cout << "Adam MSE:             "
-    //         << evaluator.evaluate_mse(
-    //                 adam_network,
-    //                 inputs,
-    //                 targets
-    //             )
-    //         << '\n';
-
-    // std::cout << "===================================\n";
-
-    // std::cout << "\nInitial training losses:\n";
-
-    // std::cout << "Gradient Descent: " << gd_losses.front() << '\n';
-    // std::cout << "Momentum:        " << momentum_losses.front() << '\n';
-    // std::cout << "Adam:            " << adam_losses.front() << '\n';
-
-    // std::cout << "\nFinal training losses:\n";
-
-    // std::cout << "Gradient Descent: " << gd_losses.back() << '\n';
-    // std::cout << "Momentum:        " << momentum_losses.back() << '\n';
-    // std::cout << "Adam:            " << adam_losses.back() << '\n';
         
     run_optimizer_comparison(
     gradient_descent_network,
