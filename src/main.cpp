@@ -9,9 +9,6 @@
 #include <cassert>
 #include <iomanip>
 
-//27-10-26: Include Chrono
-#include <chrono>
-
 #include "Tensor.h"
 #include "TensorOps.h"
 
@@ -30,52 +27,6 @@ void print_tensor_info(const Tensor& tensor)
     }
 
     std::cout << "\n";
-}
-
-//27-10-2026: Benchmark Functie toegevoegd
-
-void benchmarkMatmul(std::size_t n, int repetitions)
-{
-    // Maak twee n x n matrices buiten de meting.
-    std::vector<float> dataA(n * n, 0.5f);
-    std::vector<float> dataB(n * n, 0.25f);
-
-    Tensor a(std::move(dataA), {n, n});
-    Tensor b(std::move(dataB), {n, n});
-
-    // Warm-up: eerste uitvoering niet meetellen.
-    Tensor warmup = matmul(a, b);
-    volatile float sink = warmup.data()[0];
-    (void)sink;
-
-    double totalMilliseconds = 0.0;
-    float checksum = 0.0f;
-
-    for (int r = 0; r < repetitions; ++r) {
-        const auto start = std::chrono::steady_clock::now();
-
-        Tensor result = matmul(a, b);
-
-        const auto end = std::chrono::steady_clock::now();
-
-        totalMilliseconds +=
-            std::chrono::duration<double, std::milli>(
-                end - start
-            ).count();
-
-        // Gebruik de output ook buiten de tijdmeting.
-        checksum += result.data()[0];
-    }
-
-    const double averageMilliseconds =
-        totalMilliseconds / repetitions;
-
-    std::cout << "Matrix: " << n << " x " << n
-              << " | Gemiddeld: "
-              << std::fixed << std::setprecision(3)
-              << averageMilliseconds << " ms"
-              << " | Checksum: " << checksum
-              << '\n';
 }
 
 
