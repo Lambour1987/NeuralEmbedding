@@ -8,6 +8,8 @@
 #include "ModelSerializer.h"
 #include "TrainingCheckpoint.h"
 #include "TrainingHistory.h"
+#include "Momentum.h"
+#include "Adam.h"
 
 #include <iostream>
 #include <vector>
@@ -354,11 +356,16 @@ int main() {
         Tensor({9.0f}, {1, 1})
     };
 
-    // Twee identieke beginmodellen.
+    // Bestaande trainingsnetwerken.
     Sequential online_network = create_network();
     Sequential mini_batch_network = create_network();
     Sequential leaky_network = create_leaky_network();
     Sequential diagnostic_network = create_network();
+
+    // Nieuwe netwerken voor optimizervergelijking.
+    Sequential gradient_descent_network = create_network();
+    Sequential momentum_network = create_network();
+    Sequential adam_network = create_network();
 
     Evaluator evaluator;
 
@@ -383,6 +390,12 @@ int main() {
     // Learning rate blijft 0.1.
     // Optimizer en trainer
     GradientDescent optimizer(0.1f);
+    GradientDescent comparison_gd(0.1f);
+
+    Momentum comparison_momentum(0.1f, 0.9f);
+
+    Adam comparison_adam(0.001f);
+
     Trainer trainer;
 
     // Model checkpoint configuratie
@@ -949,8 +962,95 @@ for (std::size_t checkpoint = 0;
     std::cout << "\nTraining resume verification successful!\n";
     std::cout << "Complete training history restored successfully!\n";
 
-    return 0;
+    // --------------------------------------------------
+    // Vergelijking: Gradient Descent vs Momentum vs Adam
+    // --------------------------------------------------
 
+    std::cout << "\n========================================\n";
+    std::cout << " OPTIMIZER COMPARISON\n";
+    std::cout << "========================================\n";
 
+    constexpr std::size_t comparison_epochs = 200;
+    constexpr std::size_t comparison_batch_size = 5;
+
+    // Gradient Descent
+    std::cout << "\nTraining with Gradient Descent...\n";
+
+        auto gd_losses = trainer.train_mini_batch(
+        gradient_descent_network,
+        comparison_gd,
+        inputs,
+        targets,
+        comparison_epochs,
+        comparison_batch_size
+    );
+
+    // Momentum
+    std::cout << "Training with Momentum...\n";
+
+    auto momentum_losses = trainer.train_mini_batch(
+        momentum_network,
+        comparison_momentum,
+        inputs,
+        targets,
+        comparison_epochs,
+        comparison_batch_size
+    );
+
+    // Adam
+    std::cout << "Training with Adam...\n";
+
+    auto adam_losses = trainer.train_mini_batch(
+        adam_network,
+        comparison_adam,
+        inputs,
+        targets,
+        comparison_epochs,
+        comparison_batch_size
+    );
+
+    // Resultaten vergelijken
+    std::cout << "\n========== FINAL RESULTS ==========\n";
+
+    std::cout << std::fixed << std::setprecision(8);
+
+    std::cout << "Gradient Descent MSE: "
+            << evaluator.evaluate_mse(
+                    gradient_descent_network,
+                    inputs,
+                    targets
+                )
+            << '\n';
+
+    std::cout << "Momentum MSE:         "
+            << evaluator.evaluate_mse(
+                    momentum_network,
+                    inputs,
+                    targets
+                )
+            << '\n';
+
+    std::cout << "Adam MSE:             "
+            << evaluator.evaluate_mse(
+                    adam_network,
+                    inputs,
+                    targets
+                )
+            << '\n';
+
+    std::cout << "===================================\n";
+
+    std::cout << "\nInitial training losses:\n";
+
+    std::cout << "Gradient Descent: " << gd_losses.front() << '\n';
+    std::cout << "Momentum:        " << momentum_losses.front() << '\n';
+    std::cout << "Adam:            " << adam_losses.front() << '\n';
+
+    std::cout << "\nFinal training losses:\n";
+
+    std::cout << "Gradient Descent: " << gd_losses.back() << '\n';
+    std::cout << "Momentum:        " << momentum_losses.back() << '\n';
+    std::cout << "Adam:            " << adam_losses.back() << '\n';
+        
     return 0;
 }

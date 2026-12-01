@@ -1,14 +1,12 @@
-//25-11-2026
-
 
 #pragma once
 
-#include "Sequential.h"
+#include "Optimizer.h"
 
 #include <cmath>
 #include <stdexcept>
 
-class GradientDescent {
+class GradientDescent : public Optimizer {
 public:
     explicit GradientDescent(float learning_rate)
         : learning_rate_(learning_rate)
@@ -21,25 +19,24 @@ public:
         }
     }
 
-    void step(Sequential& network) const {
+    void step(Sequential& network) override {
         network.update_parameters(learning_rate_);
     }
 
-    float learning_rate() const {
+    float learning_rate() const override {
         return learning_rate_;
     }
 
-    void set_learning_rate(float learning_rate) {
+    void set_learning_rate(float learning_rate) override {
         if (!std::isfinite(learning_rate) ||
             learning_rate <= 0.0f) {
             throw std::invalid_argument(
                 "Learning rate must be a positive finite number"
-        );
+            );
+        }
+
+        learning_rate_ = learning_rate;
     }
-
-    learning_rate_ = learning_rate;
-}
-
 
 private:
     float learning_rate_;
