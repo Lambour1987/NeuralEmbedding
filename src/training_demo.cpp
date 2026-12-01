@@ -50,19 +50,9 @@ int main() {
 
     Evaluator evaluator;
 
-    std::cout << "\n=== Initial ReLU neuron activity ===\n";
-    inspect_neuron_activity(mini_batch_network, inputs);
-
-    std::cout << "\n=== Initial Leaky ReLU neuron activity ===\n";
-    inspect_neuron_activity(leaky_network, inputs);
-
-    std::cout << "\n=== Initial ReLU weights ===\n";
-    inspect_weights(mini_batch_network);
-
-    std::cout << "\n=== Initial Leaky ReLU weights ===\n";
-    inspect_weights(leaky_network);
-
-    inspect_initial_gradients(
+        run_initial_diagnostics(
+        mini_batch_network,
+        leaky_network,
         diagnostic_network,
         inputs,
         targets

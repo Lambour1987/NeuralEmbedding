@@ -25,3 +25,11 @@ void inspect_initial_gradients(
 );
 
 void inspect_gradients(const Sequential& network);
+
+void run_initial_diagnostics(
+    Sequential& relu_network,
+    Sequential& leaky_network,
+    Sequential& diagnostic_network,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets
+);

@@ -200,3 +200,29 @@ void inspect_gradients(const Sequential& network) {
         std::cout << '\n';
     }
 }
+
+void run_initial_diagnostics(
+    Sequential& relu_network,
+    Sequential& leaky_network,
+    Sequential& diagnostic_network,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets
+) {
+    std::cout << "\n=== Initial ReLU neuron activity ===\n";
+    inspect_neuron_activity(relu_network, inputs);
+
+    std::cout << "\n=== Initial Leaky ReLU neuron activity ===\n";
+    inspect_neuron_activity(leaky_network, inputs);
+
+    std::cout << "\n=== Initial ReLU weights ===\n";
+    inspect_weights(relu_network);
+
+    std::cout << "\n=== Initial Leaky ReLU weights ===\n";
+    inspect_weights(leaky_network);
+
+    inspect_initial_gradients(
+        diagnostic_network,
+        inputs,
+        targets
+    );
+}
