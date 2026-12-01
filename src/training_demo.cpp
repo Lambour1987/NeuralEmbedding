@@ -12,6 +12,8 @@
 #include "Adam.h"
 #include "demo/NetworkFactory.h"
 #include "demo/NetworkDiagnostics.h"
+#include "demo/OptimizerComparison.h"
+#include "demo/OptimizerComparison.h"
 
 #include <iostream>
 #include <vector>
@@ -691,95 +693,108 @@ for (std::size_t checkpoint = 0;
     std::cout << "\nTraining resume verification successful!\n";
     std::cout << "Complete training history restored successfully!\n";
 
-    // --------------------------------------------------
-    // Vergelijking: Gradient Descent vs Momentum vs Adam
-    // --------------------------------------------------
+    // // --------------------------------------------------
+    // // Vergelijking: Gradient Descent vs Momentum vs Adam
+    // // --------------------------------------------------
 
-    std::cout << "\n========================================\n";
-    std::cout << " OPTIMIZER COMPARISON\n";
-    std::cout << "========================================\n";
+    // std::cout << "\n========================================\n";
+    // std::cout << " OPTIMIZER COMPARISON\n";
+    // std::cout << "========================================\n";
 
-    constexpr std::size_t comparison_epochs = 200;
-    constexpr std::size_t comparison_batch_size = 5;
+    // constexpr std::size_t comparison_epochs = 200;
+    // constexpr std::size_t comparison_batch_size = 5;
 
-    // Gradient Descent
-    std::cout << "\nTraining with Gradient Descent...\n";
+    // // Gradient Descent
+    // std::cout << "\nTraining with Gradient Descent...\n";
 
-        auto gd_losses = trainer.train_mini_batch(
-        gradient_descent_network,
-        comparison_gd,
-        inputs,
-        targets,
-        comparison_epochs,
-        comparison_batch_size
-    );
+    //     auto gd_losses = trainer.train_mini_batch(
+    //     gradient_descent_network,
+    //     comparison_gd,
+    //     inputs,
+    //     targets,
+    //     comparison_epochs,
+    //     comparison_batch_size
+    // );
 
-    // Momentum
-    std::cout << "Training with Momentum...\n";
+    // // Momentum
+    // std::cout << "Training with Momentum...\n";
 
-    auto momentum_losses = trainer.train_mini_batch(
-        momentum_network,
-        comparison_momentum,
-        inputs,
-        targets,
-        comparison_epochs,
-        comparison_batch_size
-    );
+    // auto momentum_losses = trainer.train_mini_batch(
+    //     momentum_network,
+    //     comparison_momentum,
+    //     inputs,
+    //     targets,
+    //     comparison_epochs,
+    //     comparison_batch_size
+    // );
 
-    // Adam
-    std::cout << "Training with Adam...\n";
+    // // Adam
+    // std::cout << "Training with Adam...\n";
 
-    auto adam_losses = trainer.train_mini_batch(
-        adam_network,
-        comparison_adam,
-        inputs,
-        targets,
-        comparison_epochs,
-        comparison_batch_size
-    );
+    // auto adam_losses = trainer.train_mini_batch(
+    //     adam_network,
+    //     comparison_adam,
+    //     inputs,
+    //     targets,
+    //     comparison_epochs,
+    //     comparison_batch_size
+    // );
 
-    // Resultaten vergelijken
-    std::cout << "\n========== FINAL RESULTS ==========\n";
+    // // Resultaten vergelijken
+    // std::cout << "\n========== FINAL RESULTS ==========\n";
 
-    std::cout << std::fixed << std::setprecision(8);
+    // std::cout << std::fixed << std::setprecision(8);
 
-    std::cout << "Gradient Descent MSE: "
-            << evaluator.evaluate_mse(
-                    gradient_descent_network,
-                    inputs,
-                    targets
-                )
-            << '\n';
+    // std::cout << "Gradient Descent MSE: "
+    //         << evaluator.evaluate_mse(
+    //                 gradient_descent_network,
+    //                 inputs,
+    //                 targets
+    //             )
+    //         << '\n';
 
-    std::cout << "Momentum MSE:         "
-            << evaluator.evaluate_mse(
-                    momentum_network,
-                    inputs,
-                    targets
-                )
-            << '\n';
+    // std::cout << "Momentum MSE:         "
+    //         << evaluator.evaluate_mse(
+    //                 momentum_network,
+    //                 inputs,
+    //                 targets
+    //             )
+    //         << '\n';
 
-    std::cout << "Adam MSE:             "
-            << evaluator.evaluate_mse(
-                    adam_network,
-                    inputs,
-                    targets
-                )
-            << '\n';
+    // std::cout << "Adam MSE:             "
+    //         << evaluator.evaluate_mse(
+    //                 adam_network,
+    //                 inputs,
+    //                 targets
+    //             )
+    //         << '\n';
 
-    std::cout << "===================================\n";
+    // std::cout << "===================================\n";
 
-    std::cout << "\nInitial training losses:\n";
+    // std::cout << "\nInitial training losses:\n";
 
-    std::cout << "Gradient Descent: " << gd_losses.front() << '\n';
-    std::cout << "Momentum:        " << momentum_losses.front() << '\n';
-    std::cout << "Adam:            " << adam_losses.front() << '\n';
+    // std::cout << "Gradient Descent: " << gd_losses.front() << '\n';
+    // std::cout << "Momentum:        " << momentum_losses.front() << '\n';
+    // std::cout << "Adam:            " << adam_losses.front() << '\n';
 
-    std::cout << "\nFinal training losses:\n";
+    // std::cout << "\nFinal training losses:\n";
 
-    std::cout << "Gradient Descent: " << gd_losses.back() << '\n';
-    std::cout << "Momentum:        " << momentum_losses.back() << '\n';
-    std::cout << "Adam:            " << adam_losses.back() << '\n';
+    // std::cout << "Gradient Descent: " << gd_losses.back() << '\n';
+    // std::cout << "Momentum:        " << momentum_losses.back() << '\n';
+    // std::cout << "Adam:            " << adam_losses.back() << '\n';
         
+    run_optimizer_comparison(
+    gradient_descent_network,
+    momentum_network,
+    adam_network,
+    comparison_gd,
+    comparison_momentum,
+    comparison_adam,
+    trainer,
+    evaluator,
+    inputs,
+    targets
+    );
+
     return 0;
 }

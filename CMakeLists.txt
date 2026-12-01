@@ -264,6 +264,7 @@ add_executable(
     src/training_demo.cpp
     src/demo/NetworkFactory.cpp
     src/demo/NetworkDiagnostics.cpp
+    src/demo/OptimizerComparison.cpp
     src/ModelSerializer.cpp
     src/TrainingCheckpoint.cpp
 )
