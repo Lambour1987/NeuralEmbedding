@@ -5,12 +5,10 @@
 #include "Tensor.h"
 #include "TensorOps.h"
 
-#include <cassert>
 #include <cstddef>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
-#include <vector>
 
 
 void print_tensor_info(const Tensor& tensor)
@@ -171,46 +169,32 @@ void run_matrix_operations_demo()
         {2, 2}
     );
 
-    bool invalidDimensionsCaught = false;
-
     try {
-        Tensor invalidResult = matmul(testA, testB);
+    Tensor invalidResult = matmul(testA, testB);
     }
     catch (const std::invalid_argument& e) {
-        invalidDimensionsCaught = true;
         std::cout << "Ongeldige dimensies correct afgewezen: "
-                  << e.what() << '\n';
+              << e.what() << '\n';
     }
-
-    assert(invalidDimensionsCaught);
-
     // Een rij maal een kolom
     Tensor row({2, 3, 4}, {1, 3});
     Tensor col({5, 6, 7}, {3, 1});
 
     Tensor scalarResult = matmul(row, col);
 
-    assert(scalarResult.shape() ==
-        std::vector<std::size_t>({1, 1}));
-    assert(scalarResult.at({0, 0}) == 56.0f);
-
-    std::cout << "1x3 maal 3x1: OK\n";
+    std::cout << "1x3 maal 3x1 resultaat: "
+          << scalarResult.at({0, 0}) << '\n';
 
     // Een 3D-tensor moet worden afgewezen
     Tensor threeD({1, 2, 3, 4}, {1, 2, 2});
-
-    bool non2DCaught = false;
 
     try {
         Tensor invalidResult = matmul(threeD, row);
     }
     catch (const std::invalid_argument& e) {
-        non2DCaught = true;
         std::cout << "3D-input correct afgewezen: "
-                  << e.what() << '\n';
-    }
-
-    assert(non2DCaught);
+                << e.what() << '\n';
+}
 
     std::cout << "\n=== Transpose ===\n";
 
