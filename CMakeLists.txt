@@ -262,8 +262,10 @@ endif()
 add_executable(
     training_demo
     src/training_demo.cpp
+    src/demo/NetworkFactory.cpp
     src/ModelSerializer.cpp
     src/TrainingCheckpoint.cpp
+    
 )
 
 target_include_directories(
