@@ -267,6 +267,7 @@ add_executable(
     src/demo/OptimizerComparison.cpp
     src/demo/ModelCheckpointDemo.cpp
     src/demo/TrainingResumeDemo.cpp
+    src/demo/TrainingExecutionDemo.cpp
     src/ModelSerializer.cpp
     src/TrainingCheckpoint.cpp
 )
