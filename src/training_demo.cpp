@@ -14,6 +14,7 @@
 #include "demo/TrainingExecutionDemo.h"
 #include "demo/DemoSetup.h"
 #include "demo/DemoConfig.h"
+#include "demo/DemoDataset.h"
 
 #include <iostream>
 #include <string>
@@ -24,21 +25,10 @@
 
 int main() {
     // Dataset: y = x^2
-    std::vector<Tensor> inputs = {
-        Tensor({-2.0f}, {1, 1}),
-        Tensor({-1.0f}, {1, 1}),
-        Tensor({ 0.0f}, {1, 1}),
-        Tensor({ 1.0f}, {1, 1}),
-        Tensor({ 3.0f}, {1, 1})
-    };
+    DemoDataset dataset = create_demo_dataset();
 
-    std::vector<Tensor> targets = {
-        Tensor({4.0f}, {1, 1}),
-        Tensor({1.0f}, {1, 1}),
-        Tensor({0.0f}, {1, 1}),
-        Tensor({1.0f}, {1, 1}),
-        Tensor({9.0f}, {1, 1})
-    };
+    const std::vector<Tensor>& inputs = dataset.inputs;
+    const std::vector<Tensor>& targets = dataset.targets;
 
     // Bestaande trainingsnetwerken.
     DemoNetworks networks = create_demo_networks();      
@@ -54,7 +44,7 @@ int main() {
     );
         // Optimizers en trainer
         GradientDescent optimizer(
-        demo_config::gradient_descent_learning_rate
+            demo_config::gradient_descent_learning_rate
     );
 
     GradientDescent comparison_gd(
@@ -107,25 +97,25 @@ int main() {
     );
    
     run_training_resume_demo(
-    trainer,
-    evaluator,
-    inputs,
-    targets,
-    demo_config::resume_checkpoint_file
+        trainer,
+        evaluator,
+        inputs,
+        targets,
+        demo_config::resume_checkpoint_file
     );
 
         
     run_optimizer_comparison(
-    networks.gradient_descent,
-    networks.momentum,
-    networks.adam,
-    comparison_gd,
-    comparison_momentum,
-    comparison_adam,
-    trainer,
-    evaluator,
-    inputs,
-    targets
+        networks.gradient_descent,
+        networks.momentum,
+        networks.adam,
+        comparison_gd,
+        comparison_momentum,
+        comparison_adam,
+        trainer,
+        evaluator,
+        inputs,
+        targets
 );
 
     return 0;
