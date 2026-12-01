@@ -49,6 +49,58 @@ void test_invalid_dimensions() {
     );
 }
 
+
+void test_he_statistics() {
+    constexpr std::size_t fan_in = 100;
+    constexpr std::size_t fan_out = 1000;
+
+    constexpr double expected_variance =
+        2.0 / static_cast<double>(fan_in);
+
+    std::mt19937 generator(12345);
+
+    auto [weights, biases] =
+        initializers::he_initialize(
+            fan_in,
+            fan_out,
+            generator
+        );
+
+    // Bereken het gemiddelde.
+    double sum = 0.0;
+
+    for (float weight : weights.data()) {
+        sum += weight;
+    }
+
+    const double mean =
+        sum / static_cast<double>(weights.data().size());
+
+    // Bereken de variantie.
+    double squared_deviation_sum = 0.0;
+
+    for (float weight : weights.data()) {
+        const double difference = weight - mean;
+        squared_deviation_sum += difference * difference;
+    }
+
+    const double variance =
+        squared_deviation_sum /
+        static_cast<double>(weights.data().size());
+
+    check(
+        std::fabs(mean) < 0.002,
+        "He initialization produced an unexpected mean"
+    );
+
+    check(
+        std::fabs(variance - expected_variance)
+            < expected_variance * 0.05,
+        "He initialization produced an unexpected variance"
+    );
+}
+
+
 int main() {
     std::mt19937 generator(42);
 
@@ -73,6 +125,7 @@ int main() {
     }
 
     test_invalid_dimensions();
+    test_he_statistics();
 
     std::cout << "All Initializer tests passed!\n";
 
