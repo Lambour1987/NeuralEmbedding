@@ -421,3 +421,28 @@ add_test(
     NAME AdamTests
     COMMAND test_adam
 )
+# He Initializer tests
+add_executable(
+    test_initializers
+    tests/test_initializers.cpp
+)
+
+target_include_directories(
+    test_initializers
+    PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME InitializerTests
+    COMMAND test_initializers
+)
+
+if(MSVC)
+    target_compile_options(test_initializers PRIVATE /W4)
+else()
+    target_compile_options(
+        test_initializers PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
