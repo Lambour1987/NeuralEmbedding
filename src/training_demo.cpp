@@ -7,17 +7,19 @@
 #include "ModelSerializer.h"
 #include "Momentum.h"
 #include "Adam.h"
-#include "demo/NetworkFactory.h"
 #include "demo/NetworkDiagnostics.h"
 #include "demo/OptimizerComparison.h"
 #include "demo/ModelCheckpointDemo.h"
 #include "demo/TrainingResumeDemo.h"
 #include "demo/TrainingExecutionDemo.h"
 #include "demo/DemoSetup.h"
+#include "demo/DemoConfig.h"
 
 #include <iostream>
 #include <string>
 #include <iomanip>
+#include <vector>
+#include <cstddef>
 
 
 int main() {
@@ -43,38 +45,44 @@ int main() {
 
     Evaluator evaluator;
 
-        run_initial_diagnostics(
+    run_initial_diagnostics(
         networks.mini_batch,
         networks.leaky,
         networks.diagnostic,
         inputs,
         targets
     );
+        // Optimizers en trainer
+        GradientDescent optimizer(
+        demo_config::gradient_descent_learning_rate
+    );
 
-    // Learning rate blijft 0.1.
-    // Optimizer en trainer
-    GradientDescent optimizer(0.1f);
-    GradientDescent comparison_gd(0.1f);
+    GradientDescent comparison_gd(
+        demo_config::gradient_descent_learning_rate
+    );
 
-    Momentum comparison_momentum(0.1f, 0.9f);
+    Momentum comparison_momentum(
+        demo_config::momentum_learning_rate,
+        demo_config::momentum_coefficient
+    );
 
-    Adam comparison_adam(0.001f);
-
+    Adam comparison_adam(
+        demo_config::adam_learning_rate
+    );
     Trainer trainer;
 
     // Model checkpoint configuratie
     ModelSerializer serializer;
 
     const std::string checkpoint_file =
-    "mini_batch_relu.nnckpt";
+    demo_config::checkpoint_file;
 
-    constexpr std::size_t epochs = 3;
-    //25-11-26: tijdelijk wijzigen van: constexpr std::size_t batch_size = 2; naar
-    constexpr std::size_t batch_size = 5;
+    constexpr std::size_t epochs = demo_config::epochs;
+    constexpr std::size_t batch_size = demo_config::batch_size;
 
     std::cout << std::fixed << std::setprecision(4);
 
-        run_training_execution_demo(
+    run_training_execution_demo(
         networks.online,
         networks.mini_batch,
         networks.leaky,
@@ -89,7 +97,7 @@ int main() {
         batch_size
     );
 
-        run_model_checkpoint_demo(
+    run_model_checkpoint_demo(
         networks.mini_batch,
         inputs,
         targets,
@@ -103,7 +111,7 @@ int main() {
     evaluator,
     inputs,
     targets,
-    "training_resume.nnckpt"
+    demo_config::resume_checkpoint_file
     );
 
         
