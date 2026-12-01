@@ -101,6 +101,90 @@ void test_he_statistics() {
 }
 
 
+void test_xavier_invalid_dimensions() {
+    std::mt19937 generator(42);
+
+    bool fan_in_threw = false;
+
+    try {
+        initializers::xavier_initialize(0, 2, generator);
+    }
+    catch (const std::invalid_argument&) {
+        fan_in_threw = true;
+    }
+
+    check(
+        fan_in_threw,
+        "Xavier initialization accepted a fan_in of zero"
+    );
+
+    bool fan_out_threw = false;
+
+    try {
+        initializers::xavier_initialize(3, 0, generator);
+    }
+    catch (const std::invalid_argument&) {
+        fan_out_threw = true;
+    }
+
+    check(
+        fan_out_threw,
+        "Xavier initialization accepted a fan_out of zero"
+    );
+}
+
+
+void test_xavier_statistics() {
+    constexpr std::size_t fan_in = 100;
+    constexpr std::size_t fan_out = 1000;
+
+    constexpr double expected_variance =
+        2.0 / static_cast<double>(fan_in + fan_out);
+
+    std::mt19937 generator(12345);
+
+    auto [weights, biases] =
+        initializers::xavier_initialize(
+            fan_in,
+            fan_out,
+            generator
+        );
+
+    double sum = 0.0;
+
+    for (float weight : weights.data()) {
+        sum += weight;
+    }
+
+    const double mean =
+        sum / static_cast<double>(weights.data().size());
+
+    double squared_deviation_sum = 0.0;
+
+    for (float weight : weights.data()) {
+        const double difference = weight - mean;
+        squared_deviation_sum += difference * difference;
+    }
+
+    const double variance =
+        squared_deviation_sum /
+        static_cast<double>(weights.data().size());
+
+    check(
+        std::fabs(mean) < 0.002,
+        "Xavier initialization produced an unexpected mean"
+    );
+
+    check(
+        std::fabs(variance - expected_variance)
+            < expected_variance * 0.05,
+        "Xavier initialization produced an unexpected variance"
+    );
+}
+
+
+
+
 int main() {
     std::mt19937 generator(42);
 
@@ -124,8 +208,32 @@ int main() {
         );
     }
 
+    auto [xavier_weights, xavier_biases] =
+        initializers::xavier_initialize(3, 2, generator);
+
+    check(
+        xavier_weights.shape() == std::vector<std::size_t>{3, 2},
+        "Xavier initialization produced an incorrect weight shape"
+    );
+
+    check(
+        xavier_biases.shape() == std::vector<std::size_t>{2},
+        "Xavier initialization produced an incorrect bias shape"
+    );
+
+    for (float bias : xavier_biases.data()) {
+        check(
+            bias == 0.0f,
+            "Xavier initialization did not initialize biases to zero"
+        );
+    }
+
+
     test_invalid_dimensions();
     test_he_statistics();
+
+    test_xavier_invalid_dimensions();
+    test_xavier_statistics();
 
     std::cout << "All Initializer tests passed!\n";
 
