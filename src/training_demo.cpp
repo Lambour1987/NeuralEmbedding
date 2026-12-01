@@ -13,6 +13,7 @@
 #include "demo/ModelCheckpointDemo.h"
 #include "demo/TrainingResumeDemo.h"
 #include "demo/TrainingExecutionDemo.h"
+#include "demo/DemoSetup.h"
 
 #include <iostream>
 #include <string>
@@ -38,22 +39,14 @@ int main() {
     };
 
     // Bestaande trainingsnetwerken.
-    Sequential online_network = create_network();
-    Sequential mini_batch_network = create_network();
-    Sequential leaky_network = create_leaky_network();
-    Sequential diagnostic_network = create_network();
-
-    // Nieuwe netwerken voor optimizervergelijking.
-    Sequential gradient_descent_network = create_network();
-    Sequential momentum_network = create_network();
-    Sequential adam_network = create_network();
+    DemoNetworks networks = create_demo_networks();      
 
     Evaluator evaluator;
 
         run_initial_diagnostics(
-        mini_batch_network,
-        leaky_network,
-        diagnostic_network,
+        networks.mini_batch,
+        networks.leaky,
+        networks.diagnostic,
         inputs,
         targets
     );
@@ -81,10 +74,10 @@ int main() {
 
     std::cout << std::fixed << std::setprecision(4);
 
-    run_training_execution_demo(
-        online_network,
-        mini_batch_network,
-        leaky_network,
+        run_training_execution_demo(
+        networks.online,
+        networks.mini_batch,
+        networks.leaky,
         optimizer,
         trainer,
         serializer,
@@ -96,8 +89,8 @@ int main() {
         batch_size
     );
 
-    run_model_checkpoint_demo(
-        mini_batch_network,
+        run_model_checkpoint_demo(
+        networks.mini_batch,
         inputs,
         targets,
         serializer,
@@ -115,9 +108,9 @@ int main() {
 
         
     run_optimizer_comparison(
-    gradient_descent_network,
-    momentum_network,
-    adam_network,
+    networks.gradient_descent,
+    networks.momentum,
+    networks.adam,
     comparison_gd,
     comparison_momentum,
     comparison_adam,
@@ -125,7 +118,7 @@ int main() {
     evaluator,
     inputs,
     targets
-    );
+);
 
     return 0;
 }

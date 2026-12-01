@@ -269,6 +269,7 @@ add_executable(
     src/demo/TrainingResumeDemo.cpp
     src/demo/TrainingExecutionDemo.cpp
     src/ModelSerializer.cpp
+    src/demo/DemoSetup.cpp
     src/TrainingCheckpoint.cpp
 )
 
