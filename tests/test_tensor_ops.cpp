@@ -59,6 +59,7 @@ namespace
         check(caught, "add rejects different shapes");
     }
 
+    
     void testSubtract()
     {
         Tensor a({10, 20, 30, 40}, {2, 2});
@@ -67,9 +68,25 @@ namespace
         Tensor result = subtract(a, b);
 
         check(result.data() == std::vector<float>{9, 18, 27, 36},
-              "subtract calculates correct values");
+            "subtract calculates correct values");
+
+        bool caught = false;
+
+        try
+        {
+            Tensor wrongShape({1, 2}, {2});
+            (void)subtract(a, wrongShape);
+        }
+        catch (const std::invalid_argument&)
+        {
+            caught = true;
+        }
+
+        check(caught, "subtract rejects different shapes");
     }
 
+
+        
     void testMultiply()
     {
         Tensor a({1, 2, 3, 4}, {2, 2});
@@ -78,8 +95,23 @@ namespace
         Tensor result = multiply(a, b);
 
         check(result.data() == std::vector<float>{5, 12, 21, 32},
-              "multiply calculates element-wise products");
+            "multiply calculates element-wise products");
+
+        bool caught = false;
+
+        try
+        {
+            Tensor wrongShape({1, 2, 3}, {3});
+            (void)multiply(a, wrongShape);
+        }
+        catch (const std::invalid_argument&)
+        {
+            caught = true;
+        }
+
+        check(caught, "multiply rejects different shapes");
     }
+
 
     void testMatmul()
     {
