@@ -6,14 +6,13 @@
 #include "Initializers.h"
 #include "Evaluator.h"
 #include "ModelSerializer.h"
-#include "TrainingCheckpoint.h"
-#include "TrainingHistory.h"
 #include "Momentum.h"
 #include "Adam.h"
 #include "demo/NetworkFactory.h"
 #include "demo/NetworkDiagnostics.h"
 #include "demo/OptimizerComparison.h"
 #include "demo/ModelCheckpointDemo.h"
+#include "demo/TrainingResumeDemo.h"
 
 #include <iostream>
 #include <vector>
@@ -341,94 +340,6 @@ for (std::size_t checkpoint = 0;
                 leaky_network, inputs, targets
             ) << '\n';
 
-    //     // ==========================================
-    // // MODEL CHECKPOINT: SAVE AND RESTORE
-    // // ==========================================
-
-    // std::cout << "\n=== Model checkpoint test ===\n";
-
-    // // 1. Voorspellingen van het oorspronkelijke netwerk bewaren.
-    // std::vector<Tensor> original_predictions;
-
-    // for (const Tensor& input : inputs) {
-    //     original_predictions.push_back(
-    //         mini_batch_network.forward(input)
-    //     );
-    // }
-
-    // // 2. Het getrainde netwerk opslaan.
-    // serializer.save(
-    //     mini_batch_network,
-    //     checkpoint_file
-    // );
-
-    // std::cout << "Model saved: "
-    //           << checkpoint_file << '\n';
-
-    // // 3. Een nieuw netwerk met dezelfde architectuur maken.
-    // Sequential restored_network = create_network();
-
-    // // 4. De opgeslagen parameters terugladen.
-    // serializer.load(
-    //     restored_network,
-    //     checkpoint_file
-    // );
-
-    // std::cout << "Model restored successfully.\n";
-
-    // // 5. Voorspellingen vergelijken.
-    // bool predictions_match = true;
-
-    // for (std::size_t i = 0; i < inputs.size(); ++i) {
-    //     Tensor restored_prediction =
-    //         restored_network.forward(inputs[i]);
-
-    //     const float original_value =
-    //         original_predictions[i].data()[0];
-
-    //     const float restored_value =
-    //         restored_prediction.data()[0];
-
-    //     if (std::fabs(original_value - restored_value) > 1e-6f) {
-    //         predictions_match = false;
-    //     }
-    // }
-
-    // std::cout << "Predictions identical: "
-    //           << (predictions_match ? "YES" : "NO")
-    //           << '\n';
-
-    // if (!predictions_match) {
-    //     throw std::runtime_error(
-    //         "Checkpoint restoration changed predictions."
-    //     );
-    // }
-
-    // // 6. Ook de evaluatiescores vergelijken.
-    // const float original_mse =
-    //     evaluator.evaluate_mse(
-    //         mini_batch_network, inputs, targets
-    //     );
-
-    // const float restored_mse =
-    //     evaluator.evaluate_mse(
-    //         restored_network, inputs, targets
-    //     );
-
-    // std::cout << "Original MSE:  "
-    //           << original_mse << '\n';
-
-    // std::cout << "Restored MSE:  "
-    //           << restored_mse << '\n';
-
-    // if (std::fabs(original_mse - restored_mse) > 1e-6f) {
-    //     throw std::runtime_error(
-    //         "Checkpoint restoration changed the MSE."
-    //     );
-    // }
-
-    // std::cout << "Checkpoint verification successful!\n";
-
     run_model_checkpoint_demo(
         mini_batch_network,
         inputs,
@@ -438,267 +349,274 @@ for (std::size_t checkpoint = 0;
         checkpoint_file
     );
    
-    // ==========================================
-    // TRAINING CHECKPOINT: SAVE AND RESUME
-    // ==========================================
-
-    std::cout << "\n=== Training resume test ===\n";
-
-    constexpr std::size_t total_epochs = 6;
-    constexpr std::size_t first_training_block = 3;
-    constexpr std::size_t remaining_epochs =
-        total_epochs - first_training_block;
-
-    constexpr std::size_t resume_batch_size = 5;
-
-    const std::string training_checkpoint_file =
-        "training_resume.nnckpt";
-
-    TrainingCheckpoint training_checkpoint;
-
-    // ==========================================
-    // 1. Ononderbroken referentietraining
-    // ==========================================
-
-    Sequential uninterrupted_network = create_network();
-    GradientDescent uninterrupted_optimizer(0.1f);
-
-    const std::vector<float> uninterrupted_losses =
-        trainer.train_mini_batch(
-            uninterrupted_network,
-            uninterrupted_optimizer,
-            inputs,
-            targets,
-            total_epochs,
-            resume_batch_size
-        );
-
-    // ==========================================
-    // 2. Eerste trainingsfase
-    // ==========================================
-
-    Sequential interrupted_network = create_network();
-    GradientDescent interrupted_optimizer(0.1f);
-
-    TrainingState training_state;
-    training_state.completed_epochs = 0;
-    training_state.batch_size = resume_batch_size;
-    training_state.mode = TrainingMode::MiniBatch;
-
-    TrainingHistory training_history;
-
-    const std::vector<float> first_losses =
-        trainer.train_mini_batch(
-            interrupted_network,
-            interrupted_optimizer,
-            inputs,
-            targets,
-            first_training_block,
-            resume_batch_size
-        );
-
-    // Bewaar de loss van iedere afgeronde epoch.
-    training_history.append(first_losses);
-
-    training_state.completed_epochs = first_training_block;
-
-    std::cout << "Training paused after epoch "
-              << training_state.completed_epochs << '\n';
-
-    // ==========================================
-    // 3. Sla model, optimizer, status en history op
-    // ==========================================
-
-    training_checkpoint.save(
-        interrupted_network,
-        interrupted_optimizer,
-        training_state,
-        training_history,
-        training_checkpoint_file
+    run_training_resume_demo(
+    trainer,
+    evaluator,
+    inputs,
+    targets,
+    "training_resume.nnckpt"
     );
+    // // ==========================================
+    // // TRAINING CHECKPOINT: SAVE AND RESUME
+    // // ==========================================
 
-    std::cout << "Training checkpoint saved.\n";
-    std::cout << "Stored loss values: "
-              << training_history.size() << '\n';
+    // std::cout << "\n=== Training resume test ===\n";
 
-    // ==========================================
-    // 4. Maak een nieuw netwerk en optimizer
-    // ==========================================
+    // constexpr std::size_t total_epochs = 6;
+    // constexpr std::size_t first_training_block = 3;
+    // constexpr std::size_t remaining_epochs =
+    //     total_epochs - first_training_block;
 
-    Sequential resumed_network = create_network();
+    // constexpr std::size_t resume_batch_size = 5;
 
-    // Andere learning rate om herstel te controleren.
-    GradientDescent resumed_optimizer(0.9f);
+    // const std::string training_checkpoint_file =
+    //     "training_resume.nnckpt";
 
-    TrainingState resumed_state;
-    TrainingHistory resumed_history;
+    // TrainingCheckpoint training_checkpoint;
 
-    // ==========================================
-    // 5. Herstel alles vanuit het checkpoint
-    // ==========================================
+    // // ==========================================
+    // // 1. Ononderbroken referentietraining
+    // // ==========================================
 
-    training_checkpoint.load(
-        resumed_network,
-        resumed_optimizer,
-        resumed_state,
-        resumed_history,
-        training_checkpoint_file
-    );
+    // Sequential uninterrupted_network = create_network();
+    // GradientDescent uninterrupted_optimizer(0.1f);
 
-    std::cout << "\nTraining checkpoint restored.\n";
+    // const std::vector<float> uninterrupted_losses =
+    //     trainer.train_mini_batch(
+    //         uninterrupted_network,
+    //         uninterrupted_optimizer,
+    //         inputs,
+    //         targets,
+    //         total_epochs,
+    //         resume_batch_size
+    //     );
 
-    std::cout << "Completed epochs: "
-              << resumed_state.completed_epochs << '\n';
+    // // ==========================================
+    // // 2. Eerste trainingsfase
+    // // ==========================================
 
-    std::cout << "Learning rate: "
-              << resumed_optimizer.learning_rate() << '\n';
+    // Sequential interrupted_network = create_network();
+    // GradientDescent interrupted_optimizer(0.1f);
 
-    std::cout << "Restored history entries: "
-              << resumed_history.size() << '\n';
+    // TrainingState training_state;
+    // training_state.completed_epochs = 0;
+    // training_state.batch_size = resume_batch_size;
+    // training_state.mode = TrainingMode::MiniBatch;
 
-    // ==========================================
-    // 6. Hervat de training
-    // ==========================================
+    // TrainingHistory training_history;
 
-    std::cout << "\nResuming training...\n";
+    // const std::vector<float> first_losses =
+    //     trainer.train_mini_batch(
+    //         interrupted_network,
+    //         interrupted_optimizer,
+    //         inputs,
+    //         targets,
+    //         first_training_block,
+    //         resume_batch_size
+    //     );
 
-    const std::vector<float> resumed_losses =
-        trainer.train_mini_batch(
-            resumed_network,
-            resumed_optimizer,
-            inputs,
-            targets,
-            remaining_epochs,
-            resumed_state.batch_size,
+    // // Bewaar de loss van iedere afgeronde epoch.
+    // training_history.append(first_losses);
 
-            [](std::size_t epoch,
-               const Sequential&,
-               float loss) {
+    // training_state.completed_epochs = first_training_block;
 
-                std::cout << "[Resume] Epoch "
-                          << epoch
-                          << " | Loss: "
-                          << loss << '\n';
-            },
+    // std::cout << "Training paused after epoch "
+    //           << training_state.completed_epochs << '\n';
 
-            resumed_state.completed_epochs
-        );
+    // // ==========================================
+    // // 3. Sla model, optimizer, status en history op
+    // // ==========================================
 
-    // Voeg de nieuwe epochs toe aan de oude geschiedenis.
-    resumed_history.append(resumed_losses);
+    // training_checkpoint.save(
+    //     interrupted_network,
+    //     interrupted_optimizer,
+    //     training_state,
+    //     training_history,
+    //     training_checkpoint_file
+    // );
 
-    resumed_state.completed_epochs += remaining_epochs;
+    // std::cout << "Training checkpoint saved.\n";
+    // std::cout << "Stored loss values: "
+    //           << training_history.size() << '\n';
 
-    std::cout << "\nTraining completed after "
-              << resumed_state.completed_epochs
-              << " epochs.\n";
+    // // ==========================================
+    // // 4. Maak een nieuw netwerk en optimizer
+    // // ==========================================
 
-    // ==========================================
-    // 7. Controleer de volledige loss history
-    // ==========================================
+    // Sequential resumed_network = create_network();
 
-    std::cout << "\n=== Complete training history ===\n";
+    // // Andere learning rate om herstel te controleren.
+    // GradientDescent resumed_optimizer(0.9f);
 
-    for (std::size_t i = 0;
-         i < resumed_history.size();
-         ++i) {
+    // TrainingState resumed_state;
+    // TrainingHistory resumed_history;
 
-        std::cout << "Epoch "
-                  << i + 1
-                  << " | Loss: "
-                  << resumed_history.losses()[i]
-                  << '\n';
-    }
+    // // ==========================================
+    // // 5. Herstel alles vanuit het checkpoint
+    // // ==========================================
 
-    if (resumed_history.size() != total_epochs) {
-        throw std::runtime_error(
-            "Training history does not contain all epochs."
-        );
-    }
+    // training_checkpoint.load(
+    //     resumed_network,
+    //     resumed_optimizer,
+    //     resumed_state,
+    //     resumed_history,
+    //     training_checkpoint_file
+    // );
 
-    // ==========================================
-    // 8. Vergelijk de loss history
-    // ==========================================
+    // std::cout << "\nTraining checkpoint restored.\n";
 
-    bool history_matches = true;
+    // std::cout << "Completed epochs: "
+    //           << resumed_state.completed_epochs << '\n';
 
-    for (std::size_t i = 0; i < total_epochs; ++i) {
-        if (std::fabs(
-                uninterrupted_losses[i] -
-                resumed_history.losses()[i]
-            ) > 1e-6f) {
+    // std::cout << "Learning rate: "
+    //           << resumed_optimizer.learning_rate() << '\n';
 
-            history_matches = false;
-        }
-    }
+    // std::cout << "Restored history entries: "
+    //           << resumed_history.size() << '\n';
 
-    std::cout << "\nLoss histories identical: "
-              << (history_matches ? "YES" : "NO")
-              << '\n';
+    // // ==========================================
+    // // 6. Hervat de training
+    // // ==========================================
 
-    if (!history_matches) {
-        throw std::runtime_error(
-            "Resumed loss history differs from uninterrupted training."
-        );
-    }
+    // std::cout << "\nResuming training...\n";
 
-    // ==========================================
-    // 9. Vergelijk de uiteindelijke modellen
-    // ==========================================
+    // const std::vector<float> resumed_losses =
+    //     trainer.train_mini_batch(
+    //         resumed_network,
+    //         resumed_optimizer,
+    //         inputs,
+    //         targets,
+    //         remaining_epochs,
+    //         resumed_state.batch_size,
 
-    bool resume_predictions_match = true;
+    //         [](std::size_t epoch,
+    //            const Sequential&,
+    //            float loss) {
 
-    for (const Tensor& input : inputs) {
-        const Tensor uninterrupted_prediction =
-            uninterrupted_network.forward(input);
+    //             std::cout << "[Resume] Epoch "
+    //                       << epoch
+    //                       << " | Loss: "
+    //                       << loss << '\n';
+    //         },
 
-        const Tensor resumed_prediction =
-            resumed_network.forward(input);
+    //         resumed_state.completed_epochs
+    //     );
 
-        const float difference = std::fabs(
-            uninterrupted_prediction.data()[0] -
-            resumed_prediction.data()[0]
-        );
+    // // Voeg de nieuwe epochs toe aan de oude geschiedenis.
+    // resumed_history.append(resumed_losses);
 
-        if (difference > 1e-6f) {
-            resume_predictions_match = false;
-        }
-    }
+    // resumed_state.completed_epochs += remaining_epochs;
 
-    const float uninterrupted_mse =
-        evaluator.evaluate_mse(
-            uninterrupted_network,
-            inputs,
-            targets
-        );
+    // std::cout << "\nTraining completed after "
+    //           << resumed_state.completed_epochs
+    //           << " epochs.\n";
 
-    const float resumed_mse =
-        evaluator.evaluate_mse(
-            resumed_network,
-            inputs,
-            targets
-        );
+    // // ==========================================
+    // // 7. Controleer de volledige loss history
+    // // ==========================================
 
-    std::cout << "\n=== Resume verification ===\n";
+    // std::cout << "\n=== Complete training history ===\n";
 
-    std::cout << "Uninterrupted MSE: "
-              << uninterrupted_mse << '\n';
+    // for (std::size_t i = 0;
+    //      i < resumed_history.size();
+    //      ++i) {
 
-    std::cout << "Resumed MSE:       "
-              << resumed_mse << '\n';
+    //     std::cout << "Epoch "
+    //               << i + 1
+    //               << " | Loss: "
+    //               << resumed_history.losses()[i]
+    //               << '\n';
+    // }
 
-    std::cout << "Predictions identical: "
-              << (resume_predictions_match ? "YES" : "NO")
-              << '\n';
+    // if (resumed_history.size() != total_epochs) {
+    //     throw std::runtime_error(
+    //         "Training history does not contain all epochs."
+    //     );
+    // }
 
-    if (!resume_predictions_match) {
-        throw std::runtime_error(
-            "Resumed training differs from uninterrupted training."
-        );
-    }
+    // // ==========================================
+    // // 8. Vergelijk de loss history
+    // // ==========================================
 
-    std::cout << "\nTraining resume verification successful!\n";
-    std::cout << "Complete training history restored successfully!\n";
+    // bool history_matches = true;
+
+    // for (std::size_t i = 0; i < total_epochs; ++i) {
+    //     if (std::fabs(
+    //             uninterrupted_losses[i] -
+    //             resumed_history.losses()[i]
+    //         ) > 1e-6f) {
+
+    //         history_matches = false;
+    //     }
+    // }
+
+    // std::cout << "\nLoss histories identical: "
+    //           << (history_matches ? "YES" : "NO")
+    //           << '\n';
+
+    // if (!history_matches) {
+    //     throw std::runtime_error(
+    //         "Resumed loss history differs from uninterrupted training."
+    //     );
+    // }
+
+    // // ==========================================
+    // // 9. Vergelijk de uiteindelijke modellen
+    // // ==========================================
+
+    // bool resume_predictions_match = true;
+
+    // for (const Tensor& input : inputs) {
+    //     const Tensor uninterrupted_prediction =
+    //         uninterrupted_network.forward(input);
+
+    //     const Tensor resumed_prediction =
+    //         resumed_network.forward(input);
+
+    //     const float difference = std::fabs(
+    //         uninterrupted_prediction.data()[0] -
+    //         resumed_prediction.data()[0]
+    //     );
+
+    //     if (difference > 1e-6f) {
+    //         resume_predictions_match = false;
+    //     }
+    // }
+
+    // const float uninterrupted_mse =
+    //     evaluator.evaluate_mse(
+    //         uninterrupted_network,
+    //         inputs,
+    //         targets
+    //     );
+
+    // const float resumed_mse =
+    //     evaluator.evaluate_mse(
+    //         resumed_network,
+    //         inputs,
+    //         targets
+    //     );
+
+    // std::cout << "\n=== Resume verification ===\n";
+
+    // std::cout << "Uninterrupted MSE: "
+    //           << uninterrupted_mse << '\n';
+
+    // std::cout << "Resumed MSE:       "
+    //           << resumed_mse << '\n';
+
+    // std::cout << "Predictions identical: "
+    //           << (resume_predictions_match ? "YES" : "NO")
+    //           << '\n';
+
+    // if (!resume_predictions_match) {
+    //     throw std::runtime_error(
+    //         "Resumed training differs from uninterrupted training."
+    //     );
+    // }
+
+    // std::cout << "\nTraining resume verification successful!\n";
+    // std::cout << "Complete training history restored successfully!\n";
 
         
     run_optimizer_comparison(
