@@ -10,6 +10,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Demo executable
 add_executable(NeuralEmbedding
     src/main.cpp
+    src/demo/TensorDemo.cpp
 )
 
 # Matrix multiplication benchmark
