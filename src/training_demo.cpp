@@ -19,52 +19,6 @@
 #include <iomanip>
 
 
-void print_predictions(
-    Sequential& network,
-    const std::vector<Tensor>& inputs,
-    const std::vector<Tensor>& targets
-) {
-    std::cout << "\n"
-              << std::setw(10) << "Input"
-              << std::setw(15) << "Target"
-              << std::setw(15) << "Prediction"
-              << '\n';
-
-    for (std::size_t i = 0; i < inputs.size(); ++i) {
-        Tensor prediction = network.forward(inputs[i]);
-
-        std::cout << std::setw(10) << inputs[i].data()[0]
-                  << std::setw(15) << targets[i].data()[0]
-                  << std::setw(15) << prediction.data()[0]
-                  << '\n';
-    }
-}
-
-
-void print_final_mse(
-    Sequential& network,
-    const std::vector<Tensor>& inputs,
-    const std::vector<Tensor>& targets
-) {
-    float total_loss = 0.0f;
-
-    for (std::size_t i = 0; i < inputs.size(); ++i) {
-        Tensor prediction = network.forward(inputs[i]);
-
-        total_loss += mean_squared_error(
-            prediction,
-            targets[i]
-        );
-    }
-
-    const float final_mse =
-        total_loss / static_cast<float>(inputs.size());
-
-    std::cout << "Final MSE: "
-              << final_mse << '\n';
-}
-
-
 int main() {
     // Dataset: y = x^2
     std::vector<Tensor> inputs = {
