@@ -597,3 +597,18 @@ else()
         -Wall -Wextra -Wpedantic
     )
 endif()
+
+
+add_executable(test_classification_hidden_layers
+    tests/test_classification_hidden_layers.cpp
+)
+
+target_include_directories(test_classification_hidden_layers
+    PRIVATE
+        ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME ClassificationHiddenLayersTests
+    COMMAND test_classification_hidden_layers
+)
