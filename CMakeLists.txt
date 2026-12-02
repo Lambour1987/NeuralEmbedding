@@ -446,3 +446,154 @@ else()
         -Wall -Wextra -Wpedantic
     )
 endif()
+
+
+# Linear Sigmoid backward tests
+add_executable(
+    test_linear_sigmoid
+    tests/test_linear_sigmoid.cpp
+)
+
+target_include_directories(
+    test_linear_sigmoid PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME LinearSigmoidTests
+    COMMAND test_linear_sigmoid
+)
+
+if(MSVC)
+    target_compile_options(test_linear_sigmoid PRIVATE /W4)
+else()
+    target_compile_options(
+        test_linear_sigmoid PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+# Linear Tanh backward tests
+add_executable(
+    test_linear_tanh
+    tests/test_linear_tanh.cpp
+)
+
+target_include_directories(
+    test_linear_tanh PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME LinearTanhTests
+    COMMAND test_linear_tanh
+)
+
+if(MSVC)
+    target_compile_options(test_linear_tanh PRIVATE /W4)
+else()
+    target_compile_options(
+        test_linear_tanh PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+
+
+# Softmax tests
+add_executable(
+    test_softmax
+    tests/test_softmax.cpp
+)
+
+target_include_directories(
+    test_softmax PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME SoftmaxTests
+    COMMAND test_softmax
+)
+
+if(MSVC)
+    target_compile_options(test_softmax PRIVATE /W4)
+else()
+    target_compile_options(
+        test_softmax PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+
+# Cross-Entropy tests
+add_executable(
+    test_cross_entropy
+    tests/test_cross_entropy.cpp
+)
+
+target_include_directories(
+    test_cross_entropy PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME CrossEntropyTests
+    COMMAND test_cross_entropy
+)
+
+if(MSVC)
+    target_compile_options(test_cross_entropy PRIVATE /W4)
+else()
+    target_compile_options(
+        test_cross_entropy PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+add_executable(test_softmax_cross_entropy
+    tests/test_softmax_cross_entropy.cpp
+)
+
+target_include_directories(test_softmax_cross_entropy
+    PRIVATE ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME SoftmaxCrossEntropyTests
+    COMMAND test_softmax_cross_entropy
+)
+
+if(MSVC)
+    target_compile_options(test_softmax_cross_entropy PRIVATE /W4)
+else()
+    target_compile_options(test_softmax_cross_entropy PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+
+# Classification tests
+add_executable(
+    test_classification
+    tests/test_classification.cpp
+)
+
+target_include_directories(
+    test_classification PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME ClassificationTests
+    COMMAND test_classification
+)
+
+if(MSVC)
+    target_compile_options(test_classification PRIVATE /W4)
+else()
+    target_compile_options(
+        test_classification PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
