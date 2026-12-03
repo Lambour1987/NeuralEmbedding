@@ -1,4 +1,6 @@
 //27-11-26
+//3-12-26
+
 
 
 #include "Evaluator.h"
@@ -7,6 +9,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <vector>
+#include <limits>
 
 void check(bool condition, const char* message) {
     if (!condition) {
@@ -14,7 +17,6 @@ void check(bool condition, const char* message) {
     }
 }
 
-// Maakt een eenvoudig netwerk: y = 2x.
 Sequential create_test_network() {
     Sequential network;
 
@@ -28,13 +30,72 @@ Sequential create_test_network() {
     return network;
 }
 
+Sequential create_classification_test_network() {
+    Sequential network;
+
+    // Dit netwerk voorspelt altijd klasse 0.
+    network.add(
+        Linear(
+            Tensor({0.0f, 0.0f}, {1, 2}),
+            Tensor({1.0f, 0.0f}, {2})
+        )
+    );
+
+    return network;
+}
+
+Sequential create_three_class_network() {
+    Sequential network;
+
+    network.add(
+        Linear(
+            Tensor({
+                1.0f, 0.0f, 0.0f,
+                0.0f, 1.0f, 0.0f,
+                0.0f, 0.0f, 1.0f
+            }, {3, 3}),
+            Tensor({0.0f, 0.0f, 0.0f}, {3})
+        )
+    );
+
+    return network;
+}
+
+Sequential create_nan_network() {
+    Sequential network;
+
+    const float nan =
+        std::numeric_limits<float>::quiet_NaN();
+
+    network.add(
+        Linear(
+            Tensor({nan}, {1, 1}),
+            Tensor({0.0f}, {1})
+        )
+    );
+
+    return network;
+}
+
+    Sequential create_inf_network() {
+        Sequential network;
+
+        const float inf =
+            std::numeric_limits<float>::infinity();
+
+        network.add(
+            Linear(
+                Tensor({inf}, {1, 1}),
+                Tensor({0.0f}, {1})
+            )
+        );
+
+        return network;
+    }
+
 int main() {
     Evaluator evaluator;
     Sequential network = create_test_network();
-
-    // Testdataset:
-    // Input 1 -> voorspelling 2, target 1
-    // Input 2 -> voorspelling 4, target 2
 
     const std::vector<Tensor> inputs = {
         Tensor({1.0f}, {1, 1}),
@@ -46,67 +107,69 @@ int main() {
         Tensor({2.0f}, {1, 1})
     };
 
-    // Test 1: Correcte gemiddelde MSE.
-    // ((2 - 1)^2 + (4 - 2)^2) / 2 = 2.5
-
-    const float loss = evaluator.evaluate_mse(
-        network,
-        inputs,
-        targets
+    // Test 1: MSE = 2.5
+    const float mse = evaluator.evaluate_mse(
+        network, inputs, targets
     );
 
     check(
-        std::fabs(loss - 2.5f) < 1e-6f,
-        "Evaluator calculated an incorrect MSE"
+        std::fabs(mse - 2.5f) < 1e-6f,
+        "Incorrect MSE"
     );
 
-    // Test 2: Lege dataset afwijzen.
+    // Test 2: MAE = 1.5
+    const float mae = evaluator.evaluate_mae(
+        network, inputs, targets
+    );
 
+    check(
+        std::fabs(mae - 1.5f) < 1e-6f,
+        "Incorrect MAE"
+    );
+
+    // Test 3: RMSE = sqrt(2.5)
+    const float rmse = evaluator.evaluate_rmse(
+        network, inputs, targets
+    );
+
+    check(
+        std::fabs(rmse - std::sqrt(2.5f)) < 1e-6f,
+        "Incorrect RMSE"
+    );
+
+    // Test 4: Lege dataset afwijzen.
     bool threw = false;
 
     try {
-        const std::vector<Tensor> empty_inputs;
-        const std::vector<Tensor> empty_targets;
-
         evaluator.evaluate_mse(
             network,
-            empty_inputs,
-            empty_targets
+            {},
+            {}
         );
-    } catch (const std::invalid_argument&) {
+    }
+    catch (const std::invalid_argument&) {
         threw = true;
     }
 
-    check(
-        threw,
-        "Evaluator should reject an empty dataset"
-    );
+    check(threw, "Empty dataset should be rejected");
 
-    // Test 3: Verschillende aantallen inputs en targets afwijzen.
-
+    // Test 5: Verschillende datasetgroottes afwijzen.
     threw = false;
 
     try {
-        const std::vector<Tensor> one_target = {
-            Tensor({1.0f}, {1, 1})
-        };
-
         evaluator.evaluate_mse(
             network,
             inputs,
-            one_target
+            {Tensor({1.0f}, {1, 1})}
         );
-    } catch (const std::invalid_argument&) {
+    }
+    catch (const std::invalid_argument&) {
         threw = true;
     }
 
-    check(
-        threw,
-        "Evaluator should reject mismatched dataset sizes"
-    );
+    check(threw, "Mismatched dataset sizes should be rejected");
 
-    // Test 4: Een leeg netwerk afwijzen.
-
+    // Test 6: Leeg netwerk afwijzen.
     threw = false;
 
     try {
@@ -117,27 +180,19 @@ int main() {
             inputs,
             targets
         );
-    } catch (const std::logic_error&) {
+    }
+    catch (const std::logic_error&) {
         threw = true;
     }
 
-    check(
-        threw,
-        "Evaluator should reject an empty network"
-    );
+    check(threw, "Empty network should be rejected");
 
-    // Test 5: Evalueren mag de netwerkparameters niet veranderen.
-    // We controleren dit indirect via de voorspelling.
+    // Test 7: Evaluatie verandert geen netwerkparameters.
+    const Tensor prediction_before = network.forward(inputs[0]);
 
-    Tensor prediction_before = network.forward(inputs[0]);
+    evaluator.evaluate_mse(network, inputs, targets);
 
-    evaluator.evaluate_mse(
-        network,
-        inputs,
-        targets
-    );
-
-    Tensor prediction_after = network.forward(inputs[0]);
+    const Tensor prediction_after = network.forward(inputs[0]);
 
     check(
         std::fabs(
@@ -147,7 +202,232 @@ int main() {
         "Evaluation should not change network predictions"
     );
 
-    std::cout << "Evaluator tests passed!\n";
+    // Classification tests.
+    Sequential classification_network =
+        create_classification_test_network();
 
-    return 0;
+    const std::vector<Tensor> classification_inputs = {
+        Tensor({-1.0f}, {1, 1}),
+        Tensor({ 1.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> classification_targets = {
+        Tensor({1.0f, 0.0f}, {1, 2}),
+        Tensor({0.0f, 1.0f}, {1, 2})
+    };
+
+    // Test 8: Accuracy = 0.5.
+    const float accuracy = evaluator.evaluate_accuracy(
+        classification_network,
+        classification_inputs,
+        classification_targets
+    );
+
+    check(
+        std::fabs(accuracy - 0.5f) < 1e-6f,
+        "Incorrect classification accuracy"
+    );
+
+    // Test 9: Confusion Matrix.
+    const auto matrix = evaluator.evaluate_confusion_matrix(
+        classification_network,
+        classification_inputs,
+        classification_targets,
+        2
+    );
+
+    check(
+        matrix[0][0] == 1 &&
+        matrix[0][1] == 0 &&
+        matrix[1][0] == 1 &&
+        matrix[1][1] == 0,
+        "Incorrect confusion matrix"
+    );
+
+    // Test 10: Ongeldig aantal klassen.
+    threw = false;
+
+    try {
+        evaluator.evaluate_confusion_matrix(
+            classification_network,
+            classification_inputs,
+            classification_targets,
+            0
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(threw, "Zero classes should be rejected");
+
+    std::cout << "All evaluator tests passed!\n";
+
+    // Test 11: Classificatie met drie klassen.
+
+    Sequential three_class_network =
+        create_three_class_network();
+
+    const std::vector<Tensor> three_class_inputs = {
+        Tensor({1.0f, 0.0f, 0.0f}, {1, 3}),
+        Tensor({0.0f, 1.0f, 0.0f}, {1, 3}),
+        Tensor({0.0f, 0.0f, 1.0f}, {1, 3})
+    };
+
+    const std::vector<Tensor> three_class_targets = {
+        Tensor({1.0f, 0.0f, 0.0f}, {1, 3}),
+        Tensor({0.0f, 1.0f, 0.0f}, {1, 3}),
+        Tensor({0.0f, 0.0f, 1.0f}, {1, 3})
+    };
+
+    const float three_class_accuracy =
+        evaluator.evaluate_accuracy(
+            three_class_network,
+            three_class_inputs,
+            three_class_targets
+        );
+
+    check(
+        std::fabs(three_class_accuracy - 1.0f) < 1e-6f,
+        "Three-class accuracy should be 1.0"
+    );
+
+    const auto three_class_matrix =
+        evaluator.evaluate_confusion_matrix(
+            three_class_network,
+            three_class_inputs,
+            three_class_targets,
+            3
+        );
+
+        check(
+        three_class_matrix[0][0] == 1 &&
+        three_class_matrix[0][1] == 0 &&
+        three_class_matrix[0][2] == 0 &&
+
+        three_class_matrix[1][0] == 0 &&
+        three_class_matrix[1][1] == 1 &&
+        three_class_matrix[1][2] == 0 &&
+
+        three_class_matrix[2][0] == 0 &&
+        three_class_matrix[2][1] == 0 &&
+        three_class_matrix[2][2] == 1,
+
+        "Incorrect three-class confusion matrix"
+    );
+
+    // Test 12: Ongeldige one-hot target afwijzen.
+
+    threw = false;
+
+    try {
+        evaluator.evaluate_accuracy(
+            classification_network,
+            classification_inputs,
+            {
+                Tensor({0.0f, 0.0f}, {1, 2}),
+                Tensor({0.0f, 1.0f}, {1, 2})
+            }
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "Invalid one-hot target should be rejected"
+    );
+
+    // Test 13: NaN prediction afwijzen.
+
+    threw = false;
+
+    try {
+        Sequential nan_network = create_nan_network();
+
+        evaluator.evaluate_mse(
+            nan_network,
+            {Tensor({1.0f}, {1, 1})},
+            {Tensor({1.0f}, {1, 1})}
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "NaN predictions should be rejected"
+    );
+
+    // Test 14: Inf prediction afwijzen.
+
+    threw = false;
+
+    try {
+        Sequential inf_network = create_inf_network();
+
+        evaluator.evaluate_mse(
+            inf_network,
+            {Tensor({1.0f}, {1, 1})},
+            {Tensor({1.0f}, {1, 1})}
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "Infinite predictions should be rejected"
+    );
+
+    // Test 15: NaN target afwijzen.
+
+    threw = false;
+
+    try {
+        const float nan =
+            std::numeric_limits<float>::quiet_NaN();
+
+        evaluator.evaluate_mse(
+            network,
+            {Tensor({1.0f}, {1, 1})},
+            {Tensor({nan}, {1, 1})}
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "NaN targets should be rejected"
+    );
+
+    // Test 16: Inf target afwijzen.
+
+    threw = false;
+
+    try {
+        const float inf =
+            std::numeric_limits<float>::infinity();
+
+        evaluator.evaluate_mse(
+            network,
+            {Tensor({1.0f}, {1, 1})},
+            {Tensor({inf}, {1, 1})}
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "Infinite targets should be rejected"
+    );
+
+        return 0;
 }
