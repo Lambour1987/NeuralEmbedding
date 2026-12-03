@@ -4,6 +4,7 @@
 #include "Trainer.h"
 #include "Adam.h"
 #include "Initializers.h"
+#include "Evaluator.h"
 
 #include <cassert>
 #include <cmath>
@@ -128,6 +129,38 @@ void test_xor_classification_mini_batch()
         assert(predicted == expected);
     }
 
+    // Controleer de classificatie met de Evaluator.
+    Evaluator evaluator;
+
+    const float accuracy = evaluator.evaluate_accuracy(
+        network,
+        inputs,
+        targets
+    );
+
+    assert(std::fabs(accuracy - 1.0f) < 1e-6f);
+
+    // Controleer de Confusion Matrix.
+    const auto confusion_matrix =
+        evaluator.evaluate_confusion_matrix(
+            network,
+            inputs,
+            targets,
+            2
+        );
+
+    assert(confusion_matrix.size() == 2);
+
+    assert(confusion_matrix[0][0] == 2);
+    assert(confusion_matrix[0][1] == 0);
+    assert(confusion_matrix[1][0] == 0);
+    assert(confusion_matrix[1][1] == 2);
+
+    std::cout << "Evaluator accuracy: "
+              << accuracy << '\n';
+
+    std::cout << "Evaluator XOR confusion matrix passed!\n";
+
     std::cout << "XOR hidden-layer classification test passed!\n";
 
     std::cout << "Initial loss: "
@@ -142,6 +175,9 @@ int main()
     test_xor_classification_mini_batch();
 
     std::cout << "\nAll hidden-layer classification tests passed!\n";
+
+        
+
 
     return 0;
 }

@@ -57,11 +57,25 @@ public:
                 );
             }
 
-            total_loss += sample_loss;
+                        total_loss += sample_loss;
+
+            if (!std::isfinite(total_loss)) {
+                throw std::invalid_argument(
+                    "MSE accumulation produced a non-finite value"
+                );
+            }
         }
 
-        return total_loss /
-            static_cast<float>(inputs.size());
+        const float average_loss =
+            total_loss / static_cast<float>(inputs.size());
+
+        if (!std::isfinite(average_loss)) {
+            throw std::invalid_argument(
+                "Average MSE produced a non-finite value"
+            );
+        }
+
+        return average_loss;
     }
 
 
@@ -104,15 +118,43 @@ public:
                     );
                 }
 
-                sample_error += std::fabs(prediction - expected);
+                                sample_error += std::fabs(prediction - expected);
+
+                if (!std::isfinite(sample_error)) {
+                    throw std::invalid_argument(
+                        "MAE sample accumulation produced a non-finite value"
+                    );
+                }
             }
 
-            total_error += sample_error /
-                static_cast<float>(predictions.size());
+            const float average_sample_error =
+                sample_error / static_cast<float>(predictions.size());
+
+            if (!std::isfinite(average_sample_error)) {
+                throw std::invalid_argument(
+                    "Average sample MAE produced a non-finite value"
+                );
+            }
+
+            total_error += average_sample_error;
+
+            if (!std::isfinite(total_error)) {
+                throw std::invalid_argument(
+                    "MAE accumulation produced a non-finite value"
+                );
+            }
         }
 
-        return total_error /
-            static_cast<float>(inputs.size());
+        const float average_error =
+            total_error / static_cast<float>(inputs.size());
+
+        if (!std::isfinite(average_error)) {
+            throw std::invalid_argument(
+                "Average MAE produced a non-finite value"
+            );
+        }
+
+        return average_error;
     }
 
     // Regression: Root Mean Squared Error

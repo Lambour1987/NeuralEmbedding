@@ -93,6 +93,19 @@ Sequential create_nan_network() {
         return network;
     }
 
+ Sequential create_large_output_network(float weight) {
+    Sequential network;
+
+    network.add(
+        Linear(
+            Tensor({weight}, {1, 1}),
+            Tensor({0.0f}, {1})
+        )
+    );
+
+    return network;
+    }
+
 int main() {
     Evaluator evaluator;
     Sequential network = create_test_network();
@@ -261,8 +274,6 @@ int main() {
 
     check(threw, "Zero classes should be rejected");
 
-    std::cout << "All evaluator tests passed!\n";
-
     // Test 11: Classificatie met drie klassen.
 
     Sequential three_class_network =
@@ -429,5 +440,73 @@ int main() {
         "Infinite targets should be rejected"
     );
 
-        return 0;
+    // Test 17: MSE accumulation overflow afwijzen.
+
+    threw = false;
+
+    try {
+        Sequential large_network =
+            create_large_output_network(1.5e19f);
+
+        const std::vector<Tensor> large_inputs = {
+            Tensor({1.0f}, {1, 1}),
+            Tensor({1.0f}, {1, 1})
+        };
+
+        const std::vector<Tensor> large_targets = {
+            Tensor({0.0f}, {1, 1}),
+            Tensor({0.0f}, {1, 1})
+        };
+
+        evaluator.evaluate_mse(
+            large_network,
+            large_inputs,
+            large_targets
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "MSE accumulation overflow should be rejected"
+    );
+
+    // Test 18: MAE accumulation overflow afwijzen.
+
+    threw = false;
+
+    try {
+        Sequential large_network =
+            create_large_output_network(2.0e38f);
+
+        const std::vector<Tensor> large_inputs = {
+            Tensor({1.0f}, {1, 1}),
+            Tensor({1.0f}, {1, 1})
+        };
+
+        const std::vector<Tensor> large_targets = {
+            Tensor({0.0f}, {1, 1}),
+            Tensor({0.0f}, {1, 1})
+        };
+
+        evaluator.evaluate_mae(
+            large_network,
+            large_inputs,
+            large_targets
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "MAE accumulation overflow should be rejected"
+    );
+
+    std::cout << "All evaluator tests passed!\n";
+
+    return 0;
 }
