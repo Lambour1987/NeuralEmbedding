@@ -14,6 +14,235 @@ void check(bool condition, const char* message) {
     }
 }
 
+
+void test_l2_regularization() {
+    GradientDescent optimizer(0.1f, 0.5f);
+
+    Sequential network;
+
+    network.add(Linear(
+        Tensor({2.0f, -4.0f}, {2, 1}),
+        Tensor({3.0f}, {1})
+    ));
+
+    network.forward(Tensor({1.0f, 1.0f}, {1, 2}));
+
+    // Data gradients zijn nul.
+    network.backward(Tensor({0.0f}, {1, 1}));
+
+    optimizer.step(network);
+
+    // w_new = w - learning_rate * (gradient + lambda * w)
+    //
+    // w1 = 2 - 0.1 * (0 + 0.5 * 2) = 1.9
+    // w2 = -4 - 0.1 * (0 + 0.5 * -4) = -3.8
+
+    check(
+        std::fabs(network.weights(0).data()[0] - 1.9f) < 1e-5f,
+        "L2 regularization produced an incorrect first weight"
+    );
+
+    check(
+        std::fabs(network.weights(0).data()[1] - (-3.8f)) < 1e-5f,
+        "L2 regularization produced an incorrect second weight"
+    );
+
+    // Bias mag niet door L2 veranderen.
+    check(
+        std::fabs(network.bias(0).data()[0] - 3.0f) < 1e-5f,
+        "L2 regularization incorrectly changed the bias"
+    );
+}
+
+void test_l2_disabled_preserves_original_behavior() {
+    GradientDescent optimizer(0.1f);
+
+    Sequential network;
+
+    network.add(Linear(
+        Tensor({2.0f}, {1, 1}),
+        Tensor({3.0f}, {1})
+    ));
+
+    network.forward(Tensor({1.0f}, {1, 1}));
+    network.backward(Tensor({1.0f}, {1, 1}));
+
+    optimizer.step(network);
+
+    check(
+        std::fabs(network.weights(0).data()[0] - 1.9f) < 1e-5f,
+        "Default L2 setting changed original weight update"
+    );
+
+    check(
+        std::fabs(network.bias(0).data()[0] - 2.9f) < 1e-5f,
+        "Default L2 setting changed original bias update"
+    );
+
+    check(
+        optimizer.l2_lambda() == 0.0f,
+        "Default L2 lambda should be zero"
+    );
+}
+
+void test_l2_lambda_validation() {
+    GradientDescent optimizer(0.1f);
+
+    bool negative_rejected = false;
+    bool infinity_rejected = false;
+    bool nan_rejected = false;
+
+    try {
+        optimizer.set_l2_lambda(-0.1f);
+    }
+    catch (const std::invalid_argument&) {
+        negative_rejected = true;
+    }
+
+    try {
+        optimizer.set_l2_lambda(
+            std::numeric_limits<float>::infinity()
+        );
+    }
+    catch (const std::invalid_argument&) {
+        infinity_rejected = true;
+    }
+
+    try {
+        optimizer.set_l2_lambda(
+            std::numeric_limits<float>::quiet_NaN()
+        );
+    }
+    catch (const std::invalid_argument&) {
+        nan_rejected = true;
+    }
+
+    check(negative_rejected, "Negative L2 lambda was accepted");
+    check(infinity_rejected, "Infinite L2 lambda was accepted");
+    check(nan_rejected, "NaN L2 lambda was accepted");
+
+    // Een ongeldige instelling mag de oude waarde niet wijzigen.
+    check(
+        optimizer.l2_lambda() == 0.0f,
+        "Invalid L2 lambda changed the previous value"
+    );
+}
+
+void test_l1_regularization() {
+    GradientDescent optimizer(0.1f, 0.0f, 0.5f);
+
+    Sequential network;
+
+    network.add(Linear(
+        Tensor({2.0f, -4.0f, 0.0f}, {3, 1}),
+        Tensor({3.0f}, {1})
+    ));
+
+    network.forward(Tensor({1.0f, 1.0f, 1.0f}, {1, 3}));
+    network.backward(Tensor({0.0f}, {1, 1}));
+
+    optimizer.step(network);
+
+    // w1 = 2 - 0.1 * 0.5 = 1.95
+    // w2 = -4 - 0.1 * -0.5 = -3.95
+    // w3 = 0 - 0.1 * 0 = 0
+
+    check(
+        std::fabs(network.weights(0).data()[0] - 1.95f) < 1e-5f,
+        "L1 regularization produced an incorrect positive weight"
+    );
+
+    check(
+        std::fabs(network.weights(0).data()[1] - (-3.95f)) < 1e-5f,
+        "L1 regularization produced an incorrect negative weight"
+    );
+
+    check(
+        std::fabs(network.weights(0).data()[2]) < 1e-5f,
+        "L1 regularization incorrectly changed a zero weight"
+    );
+
+    check(
+        std::fabs(network.bias(0).data()[0] - 3.0f) < 1e-5f,
+        "L1 regularization incorrectly changed the bias"
+    );
+}
+
+void test_combined_l1_l2_regularization() {
+    GradientDescent optimizer(0.1f, 0.5f, 0.25f);
+
+    Sequential network;
+
+    network.add(Linear(
+        Tensor({2.0f, -4.0f}, {2, 1}),
+        Tensor({3.0f}, {1})
+    ));
+
+    network.forward(Tensor({1.0f, 1.0f}, {1, 2}));
+    network.backward(Tensor({0.0f}, {1, 1}));
+
+    optimizer.step(network);
+
+    // w1 = 2 - 0.1 * (0 + 0.5*2 + 0.25)
+    // w1 = 1.875
+    //
+    // w2 = -4 - 0.1 * (0 - 2 - 0.25)
+    // w2 = -3.775
+
+    check(
+        std::fabs(network.weights(0).data()[0] - 1.875f) < 1e-5f,
+        "Combined L1/L2 produced an incorrect positive weight"
+    );
+
+    check(
+        std::fabs(network.weights(0).data()[1] - (-3.775f)) < 1e-5f,
+        "Combined L1/L2 produced an incorrect negative weight"
+    );
+}
+
+void test_l1_lambda_validation() {
+    GradientDescent optimizer(0.1f);
+
+    bool negative_rejected = false;
+    bool infinity_rejected = false;
+    bool nan_rejected = false;
+
+    try {
+        optimizer.set_l1_lambda(-0.1f);
+    }
+    catch (const std::invalid_argument&) {
+        negative_rejected = true;
+    }
+
+    try {
+        optimizer.set_l1_lambda(
+            std::numeric_limits<float>::infinity()
+        );
+    }
+    catch (const std::invalid_argument&) {
+        infinity_rejected = true;
+    }
+
+    try {
+        optimizer.set_l1_lambda(
+            std::numeric_limits<float>::quiet_NaN()
+        );
+    }
+    catch (const std::invalid_argument&) {
+        nan_rejected = true;
+    }
+
+    check(negative_rejected, "Negative L1 lambda was accepted");
+    check(infinity_rejected, "Infinite L1 lambda was accepted");
+    check(nan_rejected, "NaN L1 lambda was accepted");
+
+    check(
+        optimizer.l1_lambda() == 0.0f,
+        "Invalid L1 lambda changed the previous value"
+    );
+}
+
+
 int main() {
     try {
         // Test 1: Optimizer aanmaken met learning rate 0.1
@@ -139,6 +368,15 @@ int main() {
         );
 
         std::cout << "GradientDescent missing gradients test passed!\n";
+
+        test_l2_regularization();
+        test_l2_disabled_preserves_original_behavior();
+        test_l2_lambda_validation();
+        test_l1_regularization();
+        test_combined_l1_l2_regularization();
+        test_l1_lambda_validation();
+
+        std::cout << "L2 regularization tests passed!\n";
 
         std::cout << "\nAll GradientDescent tests passed!\n";
     }
