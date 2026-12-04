@@ -612,3 +612,28 @@ add_test(
     NAME ClassificationHiddenLayersTests
     COMMAND test_classification_hidden_layers
 )
+
+# Training History tests
+add_executable(
+    test_training_history
+    tests/test_training_history.cpp
+)
+
+target_include_directories(
+    test_training_history PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME TrainingHistoryTests
+    COMMAND test_training_history
+)
+
+if(MSVC)
+    target_compile_options(test_training_history PRIVATE /W4)
+else()
+    target_compile_options(
+        test_training_history PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()

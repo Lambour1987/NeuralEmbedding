@@ -1,4 +1,5 @@
 //30-11-2026
+// 04-12-2026
 
 #include "TrainingCheckpoint.h"
 
@@ -19,8 +20,10 @@ constexpr char MAGIC[8] = {
     'N', 'N', 'T', 'C', 'K', 'P', 'T', '1'
 };
 
-// Versie 2 bevat ook de loss-geschiedenis.
-constexpr std::uint32_t FORMAT_VERSION = 2;
+// Versie 2: alleen training losses.
+// Versie 3: training losses en validation losses.
+constexpr std::uint32_t FORMAT_VERSION = 3;
+constexpr std::uint32_t LEGACY_FORMAT_VERSION = 2;
 
 constexpr std::uint64_t MAX_HISTORY_ENTRIES = 10'000'000;
 
@@ -29,7 +32,7 @@ void write_value(std::ostream& stream, const T& value)
 {
     stream.write(
         reinterpret_cast<const char*>(&value),
-        sizeof(T)
+        static_cast<std::streamsize>(sizeof(T))
     );
 
     if (!stream) {
@@ -46,7 +49,7 @@ T read_value(std::istream& stream)
 
     stream.read(
         reinterpret_cast<char*>(&value),
-        sizeof(T)
+        static_cast<std::streamsize>(sizeof(T))
     );
 
     if (!stream) {
@@ -93,19 +96,64 @@ void validate_state(
         );
     }
 
-    if (history.size() > MAX_HISTORY_ENTRIES) {
+    const auto training_size =
+        static_cast<std::uint64_t>(history.size());
+
+    const auto validation_size =
+        static_cast<std::uint64_t>(history.validation_size());
+
+    if (training_size > MAX_HISTORY_ENTRIES ||
+        validation_size > MAX_HISTORY_ENTRIES - training_size) {
         throw std::invalid_argument(
             "Training history exceeds supported limit"
         );
     }
 
-    for (float loss : history.losses()) {
+    for (float loss : history.training_losses()) {
         if (!std::isfinite(loss)) {
             throw std::invalid_argument(
                 "Training history contains a non-finite loss"
             );
         }
     }
+
+    for (float loss : history.validation_losses()) {
+        if (!std::isfinite(loss)) {
+            throw std::invalid_argument(
+                "Validation history contains a non-finite loss"
+            );
+        }
+    }
+}
+
+std::vector<float> read_history(
+    std::istream& stream,
+    std::uint64_t history_size
+)
+{
+    if (history_size > MAX_HISTORY_ENTRIES ||
+        history_size > std::numeric_limits<std::size_t>::max()) {
+        throw std::runtime_error(
+            "Training history exceeds supported limit"
+        );
+    }
+
+    std::vector<float> losses;
+    losses.reserve(static_cast<std::size_t>(history_size));
+
+    for (std::uint64_t i = 0; i < history_size; ++i) {
+        const float loss = read_value<float>(stream);
+
+        if (!std::isfinite(loss)) {
+            throw std::runtime_error(
+                "Checkpoint contains a non-finite loss"
+            );
+        }
+
+        losses.push_back(loss);
+    }
+
+    return losses;
 }
 
 } // namespace
@@ -155,7 +203,7 @@ void TrainingCheckpoint::load(
 }
 
 // --------------------------------------------------
-// Nieuwe API: opslaan inclusief loss-geschiedenis.
+// Nieuwe API: opslaan inclusief beide loss-histories.
 // --------------------------------------------------
 
 void TrainingCheckpoint::save(
@@ -170,7 +218,7 @@ void TrainingCheckpoint::save(
 
     std::ofstream file(
         filename,
-        std::ios::binary
+        std::ios::binary | std::ios::trunc
     );
 
     if (!file) {
@@ -181,6 +229,12 @@ void TrainingCheckpoint::save(
 
     file.write(MAGIC, sizeof(MAGIC));
 
+    if (!file) {
+        throw std::runtime_error(
+            "Failed to write training checkpoint header"
+        );
+    }
+
     write_value(file, FORMAT_VERSION);
 
     const auto completed_epochs =
@@ -189,8 +243,11 @@ void TrainingCheckpoint::save(
     const auto batch_size =
         static_cast<std::uint64_t>(state.batch_size);
 
-    const auto history_size =
+    const auto training_history_size =
         static_cast<std::uint64_t>(history.size());
+
+    const auto validation_history_size =
+        static_cast<std::uint64_t>(history.validation_size());
 
     write_value(file, completed_epochs);
     write_value(file, optimizer.learning_rate());
@@ -201,15 +258,21 @@ void TrainingCheckpoint::save(
 
     write_value(file, mode);
 
-    // Schrijf eerst het aantal losswaarden.
-    write_value(file, history_size);
+    // Versie 3: eerst beide aantallen.
+    write_value(file, training_history_size);
+    write_value(file, validation_history_size);
 
-    // Schrijf vervolgens alle losswaarden.
-    for (float loss : history.losses()) {
+    // Daarna de training losses.
+    for (float loss : history.training_losses()) {
         write_value(file, loss);
     }
 
-    // Het model blijft de laatste sectie.
+    // Daarna de validation losses.
+    for (float loss : history.validation_losses()) {
+        write_value(file, loss);
+    }
+
+    // De modeldata blijft de laatste sectie.
     ModelSerializer serializer;
     serializer.save(network, file);
 
@@ -223,7 +286,8 @@ void TrainingCheckpoint::save(
 }
 
 // --------------------------------------------------
-// Nieuwe API: laden inclusief loss-geschiedenis.
+// Nieuwe API: laden inclusief beide loss-histories.
+// Ondersteunt versie 2 en versie 3.
 // --------------------------------------------------
 
 void TrainingCheckpoint::load(
@@ -259,7 +323,8 @@ void TrainingCheckpoint::load(
     const auto version =
         read_value<std::uint32_t>(file);
 
-    if (version != FORMAT_VERSION) {
+    if (version != LEGACY_FORMAT_VERSION &&
+        version != FORMAT_VERSION) {
         throw std::runtime_error(
             "Unsupported training checkpoint version"
         );
@@ -277,14 +342,9 @@ void TrainingCheckpoint::load(
     const auto mode_value =
         read_value<std::uint8_t>(file);
 
-    const auto history_size =
-        read_value<std::uint64_t>(file);
-
     if (completed_epochs >
             std::numeric_limits<std::size_t>::max() ||
         batch_size >
-            std::numeric_limits<std::size_t>::max() ||
-        history_size >
             std::numeric_limits<std::size_t>::max()) {
         throw std::runtime_error(
             "Training checkpoint values exceed supported limits"
@@ -311,12 +371,6 @@ void TrainingCheckpoint::load(
         );
     }
 
-    if (history_size > MAX_HISTORY_ENTRIES) {
-        throw std::runtime_error(
-            "Training history exceeds supported limit"
-        );
-    }
-
     const auto mode =
         static_cast<TrainingMode>(mode_value);
 
@@ -326,34 +380,48 @@ void TrainingCheckpoint::load(
         );
     }
 
-    // Lees de volledige geschiedenis eerst tijdelijk in.
-    std::vector<float> loaded_losses;
-    loaded_losses.reserve(
-        static_cast<std::size_t>(history_size)
-    );
+    // Lees de aantallen volgens de juiste bestandsversie.
+    const auto training_history_size =
+        read_value<std::uint64_t>(file);
 
-    for (std::uint64_t i = 0; i < history_size; ++i) {
-        const float loss = read_value<float>(file);
+    std::uint64_t validation_history_size = 0;
 
-        if (!std::isfinite(loss)) {
-            throw std::runtime_error(
-                "Invalid loss value in training checkpoint"
-            );
-        }
-
-        loaded_losses.push_back(loss);
+    if (version == FORMAT_VERSION) {
+        validation_history_size =
+            read_value<std::uint64_t>(file);
     }
 
-    // Maak tijdelijk een gevalideerde geschiedenis.
-    TrainingHistory loaded_history;
-    loaded_history.set_losses(std::move(loaded_losses));
+    if (training_history_size > MAX_HISTORY_ENTRIES ||
+        validation_history_size >
+            MAX_HISTORY_ENTRIES - training_history_size) {
+        throw std::runtime_error(
+            "Training history exceeds supported limit"
+        );
+    }
 
-    // ModelSerializer controleert het model en past het pas
-    // toe wanneer de volledige modeldata geldig is.
+    // Lees beide reeksen eerst tijdelijk in.
+    auto loaded_training_losses =
+        read_history(file, training_history_size);
+
+    auto loaded_validation_losses =
+        read_history(file, validation_history_size);
+
+    TrainingHistory loaded_history;
+
+    loaded_history.set_losses(
+        std::move(loaded_training_losses)
+    );
+
+    loaded_history.set_validation_losses(
+        std::move(loaded_validation_losses)
+    );
+
+    // ModelSerializer controleert de volledige modeldata,
+    // inclusief onverwachte extra bytes.
     ModelSerializer serializer;
     serializer.load(network, file);
 
-    // Pas de overige trainingsgegevens pas daarna toe.
+    // Pas de overige gegevens pas toe na succesvol laden.
     optimizer.set_learning_rate(learning_rate);
 
     state.completed_epochs =

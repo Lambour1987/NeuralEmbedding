@@ -1,8 +1,10 @@
 //30-11-2026
-
+//4-12-2026
 
 #include "TrainingCheckpoint.h"
+#include "ModelSerializer.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -75,12 +77,21 @@ void test_save_and_load() {
     original_state.mode = TrainingMode::MiniBatch;
 
     TrainingHistory original_history;
+
     original_history.append({
         12.5f,
         8.2f,
         4.7f,
         2.1f,
         0.8f
+    });
+
+    original_history.append_validation({
+        13.0f,
+        8.7f,
+        5.1f,
+        2.4f,
+        1.0f
     });
 
     TrainingState restored_state;
@@ -179,6 +190,17 @@ void test_save_and_load() {
     check(
         restored_history.losses() == original_history.losses(),
         "Training history values were not restored"
+    );
+    check(
+    restored_history.validation_size() ==
+        original_history.validation_size(),
+    "Validation history size was not restored"
+    );
+
+    check(
+        restored_history.validation_losses() ==
+            original_history.validation_losses(),
+        "Validation history values were not restored"
     );
 
     std::remove(filename);
@@ -396,14 +418,158 @@ void test_trailing_data() {
     std::remove(filename);
 }
 
+
+template <typename T>
+void write_legacy_value(std::ostream& stream, const T& value) {
+    stream.write(
+        reinterpret_cast<const char*>(&value),
+        static_cast<std::streamsize>(sizeof(T))
+    );
+
+    check(
+        static_cast<bool>(stream),
+        "Could not write legacy checkpoint value"
+    );
+}
+
+void create_legacy_v2_checkpoint(
+    const Sequential& network,
+    const std::string& filename
+) {
+    std::ofstream file(
+        filename,
+        std::ios::binary | std::ios::trunc
+    );
+
+    check(
+        static_cast<bool>(file),
+        "Could not create legacy checkpoint"
+    );
+
+    const char magic[8] = {
+        'N', 'N', 'T', 'C', 'K', 'P', 'T', '1'
+    };
+
+    file.write(magic, sizeof(magic));
+
+    write_legacy_value(
+        file,
+        static_cast<std::uint32_t>(2)
+    );
+
+    write_legacy_value(
+        file,
+        static_cast<std::uint64_t>(12)
+    );
+
+    write_legacy_value(file, 0.25f);
+
+    write_legacy_value(
+        file,
+        static_cast<std::uint64_t>(1)
+    );
+
+    write_legacy_value(
+        file,
+        static_cast<std::uint8_t>(TrainingMode::Online)
+    );
+
+    const std::vector<float> old_losses = {
+        0.9f,
+        0.6f,
+        0.3f
+    };
+
+    write_legacy_value(
+        file,
+        static_cast<std::uint64_t>(old_losses.size())
+    );
+
+    for (float loss : old_losses) {
+        write_legacy_value(file, loss);
+    }
+
+    ModelSerializer serializer;
+    serializer.save(network, file);
+
+    file.flush();
+
+    check(
+        static_cast<bool>(file),
+        "Could not finish legacy checkpoint"
+    );
+}
+
+void test_load_legacy_v2_checkpoint() {
+    constexpr const char* filename =
+        "test_training_checkpoint_v2.nnckpt";
+
+    Sequential original = create_test_network();
+    Sequential restored = create_test_network();
+
+    create_legacy_v2_checkpoint(original, filename);
+
+    TrainingCheckpoint checkpoint;
+
+    GradientDescent optimizer(0.9f);
+
+    TrainingState state;
+
+    TrainingHistory history;
+    history.append(99.0f);
+    history.append_validation(88.0f);
+
+    checkpoint.load(
+        restored,
+        optimizer,
+        state,
+        history,
+        filename
+    );
+
+    check(
+        optimizer.learning_rate() == 0.25f,
+        "Legacy learning rate was not restored"
+    );
+
+    check(
+        state.completed_epochs == 12,
+        "Legacy epoch count was not restored"
+    );
+
+    check(
+        state.batch_size == 1,
+        "Legacy batch size was not restored"
+    );
+
+    check(
+        state.mode == TrainingMode::Online,
+        "Legacy training mode was not restored"
+    );
+
+    check(
+        history.losses() ==
+            std::vector<float>{0.9f, 0.6f, 0.3f},
+        "Legacy training losses were not restored"
+    );
+
+    check(
+        history.validation_empty(),
+        "Legacy checkpoint should have empty validation history"
+    );
+
+    std::remove(filename);
+}
+
+
 int main() {
     try {
         test_save_and_load();
+        test_load_legacy_v2_checkpoint();
         test_missing_file();
         test_wrong_architecture_preserves_state();
         test_corrupted_header();
         test_trailing_data();
-
         std::cout << "TrainingCheckpoint tests passed!\n";
 
         return 0;
