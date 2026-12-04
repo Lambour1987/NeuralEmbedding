@@ -19,17 +19,20 @@ public:
         float learning_rate = 0.001f,
         float beta1 = 0.9f,
         float beta2 = 0.999f,
-        float epsilon = 1e-8f
+        float epsilon = 1e-8f,
+        float weight_decay = 0.0f
     )
         : learning_rate_(learning_rate),
-          beta1_(beta1),
-          beta2_(beta2),
-          epsilon_(epsilon)
+            beta1_(beta1),
+            beta2_(beta2),
+            epsilon_(epsilon),
+            weight_decay_(weight_decay)
     {
         validate_learning_rate(learning_rate_);
         validate_beta(beta1_);
         validate_beta(beta2_);
         validate_epsilon(epsilon_);
+        validate_weight_decay(weight_decay_);
     }
 
     void step(Sequential& network) override {
@@ -148,10 +151,17 @@ public:
                     corrected_m /
                     (std::sqrt(corrected_v) + epsilon_);
 
+                const double weight =
+                    static_cast<double>(weights.data()[j]);
+
+                const double decay =
+                    static_cast<double>(learning_rate_) *
+                    static_cast<double>(weight_decay_) *
+                    weight;
+
                 const float parameter =
                     static_cast<float>(
-                        static_cast<double>(weights.data()[j]) -
-                        update
+                        weight - update - decay
                     );
 
                 if (!std::isfinite(m) ||
@@ -265,6 +275,7 @@ public:
         }
     }
 
+
     float learning_rate() const override {
         return learning_rate_;
     }
@@ -317,12 +328,21 @@ public:
         time_step_ = 0;
         initialized_ = false;
     }
+    float weight_decay() const {
+        return weight_decay_;
+    }
+
+    void set_weight_decay(float weight_decay) {
+        validate_weight_decay(weight_decay);
+        weight_decay_ = weight_decay;
+    }   
 
 private:
     float learning_rate_;
     float beta1_;
     float beta2_;
     float epsilon_;
+    float weight_decay_;
 
     std::uint64_t time_step_ = 0;
 
@@ -383,6 +403,14 @@ private:
                     "Network structure changed after Adam initialization"
                 );
             }
+        }
+    }
+
+    static void validate_weight_decay(float value) {
+        if (!std::isfinite(value) || value < 0.0f) {
+            throw std::invalid_argument(
+                "Weight decay must be a non-negative finite number"
+            );
         }
     }
 };

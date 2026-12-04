@@ -8,6 +8,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <limits>
 
 namespace {
 
@@ -76,6 +77,10 @@ void test_default_values() {
         adam.time_step() == 0,
         "Initial time step must be zero"
     );
+    require_near(
+    adam.weight_decay(), 0.0f, 1e-8f,
+    "Incorrect default weight decay"
+);
 }
 
 // Test 2: eerste Adam-update.
@@ -230,6 +235,140 @@ void test_invalid_parameters() {
     require(rejected, "Adam must reject zero epsilon");
 }
 
+void test_weight_decay() {
+    Sequential network;
+
+    network.add(
+        Linear(
+            Tensor({2.0f}, {1, 1}),
+            Tensor({3.0f}, {1})
+        )
+    );
+
+    Adam adam(0.1f, 0.9f, 0.999f, 1e-8f, 0.1f);
+
+    Tensor input({1.0f}, {1, 1});
+
+    network.forward(input);
+
+    // Nulgradient: Adam zelf verandert de parameters niet.
+    network.backward(Tensor({0.0f}, {1, 1}));
+
+    adam.step(network);
+
+    // Weight: 2 - 0.1 * 0.1 * 2 = 1.98
+    // Bias blijft onveranderd.
+
+    require_near(
+        network.weights(0).data()[0],
+        1.98f,
+        1e-5f,
+        "AdamW produced an incorrect weight update"
+    );
+
+    require_near(
+        network.bias(0).data()[0],
+        3.0f,
+        1e-5f,
+        "Weight decay incorrectly changed the bias"
+    );
+}
+
+void test_weight_decay_validation() {
+    bool rejected = false;
+
+    try {
+        Adam adam(0.001f, 0.9f, 0.999f, 1e-8f, -0.1f);
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Adam must reject a negative weight decay"
+    );
+
+    Adam adam;
+
+    rejected = false;
+
+    try {
+        adam.set_weight_decay(
+            std::numeric_limits<float>::infinity()
+        );
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Adam must reject an infinite weight decay"
+    );
+
+    require_near(
+        adam.weight_decay(),
+        0.0f,
+        1e-8f,
+        "Invalid weight decay changed the previous value"
+    );
+}
+
+void test_weight_decay_is_decoupled() {
+    Sequential baseline_network;
+    baseline_network.add(
+        Linear(
+            Tensor({2.0f}, {1, 1}),
+            Tensor({3.0f}, {1})
+        )
+    );
+
+    Sequential decay_network;
+    decay_network.add(
+        Linear(
+            Tensor({2.0f}, {1, 1}),
+            Tensor({3.0f}, {1})
+        )
+    );
+
+    Adam baseline_adam(0.1f);
+    Adam decay_adam(0.1f, 0.9f, 0.999f, 1e-8f, 0.1f);
+
+    const Tensor input({1.0f}, {1, 1});
+    const Tensor gradient({1.0f}, {1, 1});
+
+    baseline_network.forward(input);
+    baseline_network.backward(gradient);
+
+    decay_network.forward(input);
+    decay_network.backward(gradient);
+
+    baseline_adam.step(baseline_network);
+    decay_adam.step(decay_network);
+
+    require_near(
+        baseline_network.weights(0).data()[0],
+        1.9f,
+        1e-5f,
+        "Baseline Adam update is incorrect"
+    );
+
+    require_near(
+        decay_network.weights(0).data()[0],
+        1.88f,
+        1e-5f,
+        "Decoupled weight decay update is incorrect"
+    );
+
+    require_near(
+        baseline_network.bias(0).data()[0],
+        decay_network.bias(0).data()[0],
+        1e-5f,
+        "Weight decay should not affect the Adam bias update"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -239,6 +378,9 @@ int main() {
         test_second_update();
         test_reset();
         test_invalid_parameters();
+        test_weight_decay();
+        test_weight_decay_validation();
+        test_weight_decay_is_decoupled();
 
         std::cout << "All Adam tests passed!\n";
         return 0;
