@@ -164,6 +164,92 @@ void test_invalid_set_preserves_existing_history() {
     assert(history.validation_losses()[0] == 0.8f);
 }
 
+void test_early_stopping_metadata()
+{
+    TrainingHistory history;
+
+    history.set_early_stopping_result(
+        0.125f,
+        12,
+        true
+    );
+
+    assert(history.best_validation_loss().has_value());
+    assert(history.best_epoch().has_value());
+
+    assert(history.best_validation_loss().value() == 0.125f);
+    assert(history.best_epoch().value() == 12);
+    assert(history.stopped_early());
+}
+
+void test_early_stopping_metadata_defaults()
+{
+    TrainingHistory history;
+
+    assert(!history.best_validation_loss().has_value());
+    assert(!history.best_epoch().has_value());
+    assert(!history.stopped_early());
+}
+
+void test_invalid_early_stopping_metadata()
+{
+    TrainingHistory history;
+
+    bool loss_thrown = false;
+    bool epoch_thrown = false;
+
+    try {
+        history.set_early_stopping_result(
+            std::numeric_limits<float>::quiet_NaN(),
+            5,
+            true
+        );
+    }
+    catch (const std::invalid_argument&) {
+        loss_thrown = true;
+    }
+
+    try {
+        history.set_early_stopping_result(
+            0.25f,
+            0,
+            true
+        );
+    }
+    catch (const std::invalid_argument&) {
+        epoch_thrown = true;
+    }
+
+    assert(loss_thrown);
+    assert(epoch_thrown);
+
+    assert(!history.best_validation_loss().has_value());
+    assert(!history.best_epoch().has_value());
+}
+
+void test_clear_early_stopping_metadata()
+{
+    TrainingHistory history;
+
+    history.append(0.5f);
+    history.append_validation(0.4f);
+
+    history.set_early_stopping_result(
+        0.3f,
+        8,
+        true
+    );
+
+    history.clear();
+
+    assert(history.empty());
+    assert(history.validation_empty());
+
+    assert(!history.best_validation_loss().has_value());
+    assert(!history.best_epoch().has_value());
+    assert(!history.stopped_early());
+}
+
 int main() {
     test_training_history();
     test_validation_history();
@@ -173,6 +259,10 @@ int main() {
     test_invalid_validation_loss();
     test_set_history();
     test_invalid_set_preserves_existing_history();
+    test_early_stopping_metadata();
+    test_early_stopping_metadata_defaults();
+    test_invalid_early_stopping_metadata();
+    test_clear_early_stopping_metadata();
 
     std::cout << "All TrainingHistory tests passed.\n";
     return 0;

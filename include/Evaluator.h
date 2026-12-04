@@ -1,3 +1,5 @@
+//4-12-2026
+
 
 #pragma once
 
@@ -7,14 +9,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <vector>
-#include <iterator>
 
 class Evaluator {
 public:
     // Regression: Mean Squared Error
-    
     float evaluate_mse(
         Sequential& network,
         const std::vector<Tensor>& inputs,
@@ -27,7 +29,6 @@ public:
         for (std::size_t i = 0; i < inputs.size(); ++i) {
             const Tensor predictions = network.forward(inputs[i]);
 
-            // Controleer voorspellingen op NaN en Inf.
             for (float value : predictions.data()) {
                 if (!std::isfinite(value)) {
                     throw std::invalid_argument(
@@ -36,7 +37,6 @@ public:
                 }
             }
 
-            // Controleer targets op NaN en Inf.
             for (float value : targets[i].data()) {
                 if (!std::isfinite(value)) {
                     throw std::invalid_argument(
@@ -45,7 +45,6 @@ public:
                 }
             }
 
-            // Bereken MSE voor dit sample.
             const float sample_loss = mean_squared_error(
                 predictions,
                 targets[i]
@@ -57,7 +56,7 @@ public:
                 );
             }
 
-                        total_loss += sample_loss;
+            total_loss += sample_loss;
 
             if (!std::isfinite(total_loss)) {
                 throw std::invalid_argument(
@@ -77,7 +76,6 @@ public:
 
         return average_loss;
     }
-
 
     // Regression: Mean Absolute Error
     float evaluate_mae(
@@ -118,7 +116,7 @@ public:
                     );
                 }
 
-                                sample_error += std::fabs(prediction - expected);
+                sample_error += std::fabs(prediction - expected);
 
                 if (!std::isfinite(sample_error)) {
                     throw std::invalid_argument(
@@ -194,6 +192,75 @@ public:
 
         return static_cast<float>(correct_predictions) /
             static_cast<float>(inputs.size());
+    }
+
+    // Classification: Cross-Entropy
+    // Network outputs must be logits, not Softmax probabilities.
+    float evaluate_cross_entropy(
+        Sequential& network,
+        const std::vector<Tensor>& inputs,
+        const std::vector<Tensor>& targets
+    ) const {
+        validate_dataset(network, inputs, targets);
+
+        double total_loss = 0.0;
+
+        for (std::size_t i = 0; i < inputs.size(); ++i) {
+            const Tensor logits = network.forward(inputs[i]);
+
+            // Validates output shape and finite values.
+            get_predicted_class(logits);
+
+            const std::size_t actual_class =
+                get_target_class(targets[i], logits.size());
+
+            const auto& values = logits.data();
+
+            const double max_logit = static_cast<double>(
+                *std::max_element(values.begin(), values.end())
+            );
+
+            double exponential_sum = 0.0;
+
+            for (float value : values) {
+                exponential_sum += std::exp(
+                    static_cast<double>(value) - max_logit
+                );
+            }
+
+            const double sample_loss =
+                max_logit +
+                std::log(exponential_sum) -
+                static_cast<double>(values[actual_class]);
+
+            if (!std::isfinite(sample_loss) || sample_loss < 0.0) {
+                throw std::invalid_argument(
+                    "Cross-Entropy calculation produced an invalid value"
+                );
+            }
+
+            total_loss += sample_loss;
+
+            if (!std::isfinite(total_loss)) {
+                throw std::invalid_argument(
+                    "Cross-Entropy accumulation produced a non-finite value"
+                );
+            }
+        }
+
+        const double average_loss =
+            total_loss / static_cast<double>(inputs.size());
+
+        if (!std::isfinite(average_loss) ||
+            average_loss > static_cast<double>(
+                std::numeric_limits<float>::max()
+            )) {
+            throw std::invalid_argument(
+                "Average Cross-Entropy produced an invalid value"
+            );
+        }
+
+        return static_cast<float>(average_loss);
     }
 
     // Classification: Confusion Matrix
@@ -273,8 +340,8 @@ private:
         const bool valid_shape =
             (shape.size() == 1 && shape[0] > 0) ||
             (shape.size() == 2 &&
-            shape[0] == 1 &&
-            shape[1] > 0);
+             shape[0] == 1 &&
+             shape[1] > 0);
 
         if (!valid_shape) {
             throw std::invalid_argument(

@@ -5,6 +5,8 @@
 //25-11-26
 
 #include "Trainer.h"
+#include "Evaluator.h"
+#include <limits>
 
 #include <iomanip>
 #include <iostream>
@@ -14,6 +16,9 @@
 #include <cassert>
 #include <cmath>
 #include <cstddef>
+
+//4-12-2026
+#include <exception>
 
 // Maakt steeds hetzelfde netwerk met dezelfde beginparameters.
 Sequential create_network()
@@ -141,6 +146,327 @@ const std::vector<float> mini_batch_losses =
     std::cout << "Mini-batch callback test passed!\n";
 }
 
+
+
+
+// 04-12-2026
+// Validation tests for mini-batch training.
+
+void test_mini_batch_validation()
+{
+    Sequential network = create_network();
+
+    const std::vector<Tensor> training_inputs = {
+        Tensor({-2.0f}, {1, 1}),
+        Tensor({-1.0f}, {1, 1}),
+        Tensor({ 0.0f}, {1, 1}),
+        Tensor({ 1.0f}, {1, 1}),
+        Tensor({ 3.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> training_targets = {
+        Tensor({4.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({0.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({9.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_inputs = {
+        Tensor({2.0f}, {1, 1}),
+        Tensor({4.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_targets = {
+        Tensor({4.0f}, {1, 1}),
+        Tensor({16.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.1f);
+    Trainer trainer;
+
+    constexpr std::size_t epochs = 5;
+    constexpr std::size_t batch_size = 2;
+
+    std::size_t callback_count = 0;
+
+    const TrainingHistory history =
+        trainer.train_mini_batch_with_validation(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            validation_inputs,
+            validation_targets,
+            epochs,
+            batch_size,
+            [&](std::size_t epoch,
+                const Sequential& current_network,
+                float training_loss)
+            {
+                ++callback_count;
+
+                assert(epoch == callback_count);
+                assert(current_network.size() == 3);
+                assert(std::isfinite(training_loss));
+                assert(training_loss >= 0.0f);
+            }
+        );
+
+    assert(callback_count == epochs);
+    assert(history.size() == epochs);
+    assert(history.validation_size() == epochs);
+
+    for (float loss : history.losses()) {
+        assert(std::isfinite(loss));
+        assert(loss >= 0.0f);
+    }
+
+    for (float loss : history.validation_losses()) {
+        assert(std::isfinite(loss));
+        assert(loss >= 0.0f);
+    }
+
+    // Verify that the final validation loss matches
+    // an independent evaluation of the trained network.
+    Evaluator evaluator;
+
+    const float expected_validation_loss =
+        evaluator.evaluate_mse(
+            network,
+            validation_inputs,
+            validation_targets
+        );
+
+    assert(
+        std::fabs(
+            history.validation_losses().back() -
+            expected_validation_loss
+        ) < 1e-5f
+    );
+
+    std::cout << "Mini-batch validation test passed!\n";
+}
+
+
+// 04-12-2026
+// Validation must not modify network parameters.
+
+
+void test_validation_preserves_parameters()
+{
+    Sequential network = create_network();
+
+    // Onaangeroerde kopie als referentie.
+    Sequential reference_network = network;
+
+    const std::vector<Tensor> validation_inputs = {
+        Tensor({2.0f}, {1, 1}),
+        Tensor({4.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_targets = {
+        Tensor({4.0f}, {1, 1}),
+        Tensor({16.0f}, {1, 1})
+    };
+
+    Evaluator evaluator;
+
+    evaluator.evaluate_mse(
+        network,
+        validation_inputs,
+        validation_targets
+    );
+
+    // Vergelijk de voorspellingen van beide netwerken.
+    // De evaluatie mag de modelparameters niet veranderen.
+    for (const Tensor& input : validation_inputs) {
+        Tensor expected =
+            reference_network.forward(input);
+
+        Tensor actual =
+            network.forward(input);
+
+        assert(expected.shape() == actual.shape());
+        assert(expected.data().size() == actual.data().size());
+
+        for (std::size_t i = 0; i < expected.data().size(); ++i) {
+            assert(
+                std::fabs(expected.data()[i] - actual.data()[i])
+                < 1e-6f
+            );
+        }
+    }
+
+    std::cout << "Validation parameter preservation test passed!\n";
+}
+
+
+// 04-12-2026
+// Ongeldige validatiedata moet worden afgewezen.
+
+void test_empty_validation_data()
+{
+    Sequential network = create_network();
+
+    const std::vector<Tensor> training_inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> training_targets = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({4.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> empty_inputs;
+    const std::vector<Tensor> empty_targets;
+
+    GradientDescent optimizer(0.1f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch_with_validation(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            empty_inputs,
+            empty_targets,
+            5,
+            2
+        );
+    }
+    catch (const std::exception&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    std::cout << "Empty validation data test passed!\n";
+}
+
+
+// Validatie-inputs en targets moeten evenveel voorbeelden bevatten.
+
+void test_mismatched_validation_data()
+{
+    Sequential network = create_network();
+
+    const std::vector<Tensor> training_inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> training_targets = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({4.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_inputs = {
+        Tensor({2.0f}, {1, 1}),
+        Tensor({3.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_targets = {
+        Tensor({4.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.1f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch_with_validation(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            validation_inputs,
+            validation_targets,
+            5,
+            2
+        );
+    }
+    catch (const std::exception&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    std::cout << "Mismatched validation data test passed!\n";
+}
+
+
+// Ongeldige trainingsdata mag het netwerk niet wijzigen.
+
+void test_invalid_training_data_preserves_parameters()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    const std::vector<Tensor> training_inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    // Opzettelijk één target te weinig.
+    const std::vector<Tensor> training_targets = {
+        Tensor({1.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_inputs = {
+        Tensor({2.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_targets = {
+        Tensor({4.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.1f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch_with_validation(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            validation_inputs,
+            validation_targets,
+            5,
+            2
+        );
+    }
+    catch (const std::exception&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    // Controleer of de voorspellingen onveranderd zijn.
+    for (const Tensor& input : validation_inputs) {
+        Tensor expected = reference_network.forward(input);
+        Tensor actual = network.forward(input);
+
+        assert(expected.shape() == actual.shape());
+
+        for (std::size_t i = 0; i < expected.data().size(); ++i) {
+            assert(
+                std::fabs(expected.data()[i] - actual.data()[i])
+                < 1e-6f
+            );
+        }
+    }
+
+    std::cout << "Invalid training data preservation test passed!\n";
+}
+
 // Print de voorspellingen na training.
 void print_predictions(
     const Sequential& network,
@@ -171,6 +497,255 @@ void print_predictions(
     }
 }
 
+void assert_network_predictions_equal(
+    const Sequential& first,
+    const Sequential& second,
+    const std::vector<Tensor>& inputs
+)
+{
+    Sequential first_copy = first;
+    Sequential second_copy = second;
+
+    for (const Tensor& input : inputs) {
+        const Tensor first_prediction =
+            first_copy.forward(input);
+
+        const Tensor second_prediction =
+            second_copy.forward(input);
+
+        assert(first_prediction.shape() == second_prediction.shape());
+
+        assert(
+            first_prediction.data().size() ==
+            second_prediction.data().size()
+        );
+
+        for (std::size_t i = 0;
+             i < first_prediction.data().size();
+             ++i) {
+            assert(
+                std::fabs(
+                    first_prediction.data()[i] -
+                    second_prediction.data()[i]
+                ) < 1e-6f
+            );
+        }
+    }
+}
+
+
+void test_early_stopping_restores_best_model()
+{
+    const std::vector<Tensor> training_inputs = {
+        Tensor({-2.0f}, {1, 1}),
+        Tensor({-1.0f}, {1, 1}),
+        Tensor({ 0.0f}, {1, 1}),
+        Tensor({ 1.0f}, {1, 1}),
+        Tensor({ 3.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> training_targets = {
+        Tensor({4.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({0.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({9.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_inputs = {
+        Tensor({2.0f}, {1, 1}),
+        Tensor({4.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_targets = {
+        Tensor({4.0f}, {1, 1}),
+        Tensor({16.0f}, {1, 1})
+    };
+
+    Sequential network = create_network();
+    Sequential reference_network = create_network();
+
+    GradientDescent optimizer(0.01f);
+    GradientDescent reference_optimizer(0.01f);
+
+    Trainer trainer;
+
+    // Train het referentienetwerk precies één epoch.
+    trainer.train_mini_batch(
+        reference_network,
+        reference_optimizer,
+        training_inputs,
+        training_targets,
+        1,
+        2
+    );
+
+    EarlyStoppingConfig config;
+    config.patience = 2;
+    config.min_delta = std::numeric_limits<float>::max();
+
+    std::size_t callback_count = 0;
+
+    const TrainingHistory history =
+        trainer.train_mini_batch_with_early_stopping(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            validation_inputs,
+            validation_targets,
+            10,
+            2,
+            config,
+            [&](std::size_t epoch,
+                const Sequential& current_network,
+                float training_loss)
+            {
+                ++callback_count;
+
+                assert(epoch == callback_count);
+                assert(current_network.size() == 3);
+                assert(std::isfinite(training_loss));
+            }
+        );
+
+    // Eerste epoch is de beste.
+    assert(history.best_epoch().has_value());
+    assert(*history.best_epoch() == 1);
+
+    // Twee epochs zonder verbetering na de eerste.
+    assert(history.size() == 3);
+    assert(history.validation_size() == 3);
+
+    assert(history.stopped_early());
+
+    assert(callback_count == 3);
+
+    // Het uiteindelijke netwerk moet overeenkomen
+    // met het netwerk na precies één trainingsepoch.
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        validation_inputs
+    );
+
+    std::cout << "Early stopping restore test passed!\n";
+}
+
+
+void test_early_stopping_completes_all_epochs()
+{
+    Sequential network = create_network();
+
+    const std::vector<Tensor> inputs = {
+        Tensor({-2.0f}, {1, 1}),
+        Tensor({-1.0f}, {1, 1}),
+        Tensor({ 0.0f}, {1, 1}),
+        Tensor({ 1.0f}, {1, 1}),
+        Tensor({ 3.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> targets = {
+        Tensor({4.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({0.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({9.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.01f);
+    Trainer trainer;
+
+    EarlyStoppingConfig config;
+    config.patience = 5;
+    config.min_delta = std::numeric_limits<float>::max();
+
+    constexpr std::size_t epochs = 3;
+
+    const TrainingHistory history =
+        trainer.train_mini_batch_with_early_stopping(
+            network,
+            optimizer,
+            inputs,
+            targets,
+            inputs,
+            targets,
+            epochs,
+            2,
+            config
+        );
+
+    assert(history.size() == epochs);
+    assert(history.validation_size() == epochs);
+
+    assert(history.best_epoch().has_value());
+    assert(*history.best_epoch() == 1);
+
+    assert(!history.stopped_early());
+
+    std::cout << "Early stopping full training test passed!\n";
+}
+
+
+void test_early_stopping_invalid_training_data_preserves_parameters()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    const std::vector<Tensor> training_inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    // Opzettelijk één target te weinig.
+    const std::vector<Tensor> training_targets = {
+        Tensor({1.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_inputs = {
+        Tensor({2.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_targets = {
+        Tensor({4.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.01f);
+    Trainer trainer;
+
+    EarlyStoppingConfig config;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch_with_early_stopping(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            validation_inputs,
+            validation_targets,
+            5,
+            2,
+            config
+        );
+    }
+    catch (const std::exception&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        validation_inputs
+    );
+
+    std::cout
+        << "Early stopping invalid training data test passed!\n";
+}
+
 int main()
 {
     // Dataset: y = x^2
@@ -191,6 +766,16 @@ int main()
     };
 
     test_training_callback();
+    test_mini_batch_validation();
+    test_validation_preserves_parameters();
+
+    test_empty_validation_data();
+    test_mismatched_validation_data();
+    test_invalid_training_data_preserves_parameters();
+
+    test_early_stopping_restores_best_model();
+    test_early_stopping_completes_all_epochs();
+    test_early_stopping_invalid_training_data_preserves_parameters();
 
     // Twee identieke netwerken met dezelfde beginparameters.
     Sequential online_network = create_network();

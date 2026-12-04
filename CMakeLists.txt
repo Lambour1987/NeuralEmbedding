@@ -637,3 +637,29 @@ else()
         -Wall -Wextra -Wpedantic
     )
 endif()
+
+
+# Early Stopping tests
+add_executable(
+    test_early_stopping
+    tests/test_early_stopping.cpp
+)
+
+target_include_directories(
+    test_early_stopping PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+add_test(
+    NAME EarlyStoppingTests
+    COMMAND test_early_stopping
+)
+
+if(MSVC)
+    target_compile_options(test_early_stopping PRIVATE /W4)
+else()
+    target_compile_options(
+        test_early_stopping PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()

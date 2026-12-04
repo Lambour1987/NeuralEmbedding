@@ -506,6 +506,148 @@ int main() {
         "MAE accumulation overflow should be rejected"
     );
 
+
+    // Test 19: Cross-Entropy met twee samples.
+    // Logits zijn [1, 0].
+    // De targets zijn respectievelijk klasse 0 en klasse 1.
+
+    const float cross_entropy =
+        evaluator.evaluate_cross_entropy(
+            classification_network,
+            classification_inputs,
+            classification_targets
+        );
+
+    const float expected_cross_entropy =
+        (
+            std::log1p(std::exp(-1.0f)) +
+            std::log1p(std::exp(1.0f))
+        ) / 2.0f;
+
+    check(
+        std::fabs(
+            cross_entropy - expected_cross_entropy
+        ) < 1e-6f,
+        "Incorrect Cross-Entropy"
+    );
+
+    // Test 20: Cross-Entropy met zeer grote logits.
+    // De berekening moet numeriek stabiel blijven.
+
+    Sequential large_logits_network;
+
+    large_logits_network.add(
+        Linear(
+            Tensor({0.0f, 0.0f}, {1, 2}),
+            Tensor({1e30f, -1e30f}, {2})
+        )
+    );
+
+    const float large_logits_loss =
+        evaluator.evaluate_cross_entropy(
+            large_logits_network,
+            {Tensor({0.0f}, {1, 1})},
+            {Tensor({0.0f, 1.0f}, {1, 2})}
+        );
+
+    check(
+        std::isfinite(large_logits_loss) &&
+        std::fabs(
+            large_logits_loss - 2e30f
+        ) < 1e24f,
+        "Cross-Entropy should handle large logits"
+    );
+
+    // Test 21: NaN logits afwijzen.
+
+    threw = false;
+
+    try {
+        Sequential nan_network = create_nan_network();
+
+        evaluator.evaluate_cross_entropy(
+            nan_network,
+            {Tensor({1.0f}, {1, 1})},
+            {Tensor({1.0f}, {1, 1})}
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "Cross-Entropy should reject NaN logits"
+    );
+
+    // Test 22: Inf logits afwijzen.
+
+    threw = false;
+
+    try {
+        Sequential inf_network = create_inf_network();
+
+        evaluator.evaluate_cross_entropy(
+            inf_network,
+            {Tensor({1.0f}, {1, 1})},
+            {Tensor({1.0f}, {1, 1})}
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "Cross-Entropy should reject infinite logits"
+    );
+
+    // Test 23: Ongeldige one-hot targets afwijzen.
+
+    threw = false;
+
+    try {
+        evaluator.evaluate_cross_entropy(
+            classification_network,
+            classification_inputs,
+            {
+                Tensor({0.0f, 0.0f}, {1, 2}),
+                Tensor({0.0f, 1.0f}, {1, 2})
+            }
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "Cross-Entropy should reject invalid one-hot targets"
+    );
+
+    // Test 24: Verkeerd aantal targetklassen afwijzen.
+
+    threw = false;
+
+    try {
+        evaluator.evaluate_cross_entropy(
+            classification_network,
+            classification_inputs,
+            {
+                Tensor({1.0f, 0.0f, 0.0f}, {1, 3}),
+                Tensor({0.0f, 1.0f, 0.0f}, {1, 3})
+            }
+        );
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    check(
+        threw,
+        "Cross-Entropy should reject mismatched class counts"
+    );
+
     std::cout << "All evaluator tests passed!\n";
 
     return 0;
