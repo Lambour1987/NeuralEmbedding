@@ -98,12 +98,72 @@ void test_invalid_probabilities()
     }
 }
 
+
+void test_backward_rejects_invalid_probability_sums()
+{
+    Tensor predictions(
+        {0.5f, 0.5f, 0.5f},
+        {3}
+    );
+
+    Tensor targets(
+        {1.0f, 0.0f, 0.0f},
+        {3}
+    );
+
+    bool threw = false;
+
+    try {
+        cross_entropy_backward(predictions, targets);
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    if (!threw) {
+    throw std::runtime_error(
+        "Cross-Entropy backward should reject invalid probability sums"
+    );
+}
+}
+
+void test_backward_rejects_invalid_target_sums()
+{
+    Tensor predictions(
+        {0.7f, 0.2f, 0.1f},
+        {3}
+    );
+
+    Tensor targets(
+        {0.5f, 0.5f, 0.5f},
+        {3}
+    );
+
+    bool threw = false;
+
+    try {
+        cross_entropy_backward(predictions, targets);
+    }
+    catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    if (!threw) {
+    throw std::runtime_error(
+        "Cross-Entropy backward should reject invalid target sums"
+    );
+}
+}
+
+
 int main()
 {
     try {
         test_single_sample();
         test_batch();
         test_invalid_probabilities();
+        test_backward_rejects_invalid_probability_sums();
+        test_backward_rejects_invalid_target_sums();
 
         std::cout << "All Softmax Cross-Entropy tests passed!\n";
         return 0;

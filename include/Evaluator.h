@@ -16,145 +16,151 @@
 
 class Evaluator {
 public:
-    // Regression: Mean Squared Error
     float evaluate_mse(
-        Sequential& network,
-        const std::vector<Tensor>& inputs,
-        const std::vector<Tensor>& targets
-    ) const {
-        validate_dataset(network, inputs, targets);
+    Sequential& network,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets
+) const {
+    validate_dataset(network, inputs, targets);
 
-        float total_loss = 0.0f;
+    double total_loss = 0.0;
 
-        for (std::size_t i = 0; i < inputs.size(); ++i) {
-            const Tensor predictions = network.forward(inputs[i]);
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        const Tensor predictions = network.forward(inputs[i]);
 
-            for (float value : predictions.data()) {
-                if (!std::isfinite(value)) {
-                    throw std::invalid_argument(
-                        "Predictions must contain finite values"
-                    );
-                }
-            }
-
-            for (float value : targets[i].data()) {
-                if (!std::isfinite(value)) {
-                    throw std::invalid_argument(
-                        "Targets must contain finite values"
-                    );
-                }
-            }
-
-            const float sample_loss = mean_squared_error(
-                predictions,
-                targets[i]
-            );
-
-            if (!std::isfinite(sample_loss)) {
+        for (float value : predictions.data()) {
+            if (!std::isfinite(value)) {
                 throw std::invalid_argument(
-                    "MSE calculation produced a non-finite value"
-                );
-            }
-
-            total_loss += sample_loss;
-
-            if (!std::isfinite(total_loss)) {
-                throw std::invalid_argument(
-                    "MSE accumulation produced a non-finite value"
+                    "Predictions must contain finite values"
                 );
             }
         }
 
-        const float average_loss =
-            total_loss / static_cast<float>(inputs.size());
+        for (float value : targets[i].data()) {
+            if (!std::isfinite(value)) {
+                throw std::invalid_argument(
+                    "Targets must contain finite values"
+                );
+            }
+        }
 
-        if (!std::isfinite(average_loss)) {
+        const float sample_loss = mean_squared_error(
+            predictions,
+            targets[i]
+        );
+
+        if (!std::isfinite(sample_loss)) {
             throw std::invalid_argument(
-                "Average MSE produced a non-finite value"
+                "MSE calculation produced a non-finite value"
             );
         }
 
-        return average_loss;
+        total_loss += static_cast<double>(sample_loss);
+
+        if (!std::isfinite(total_loss)) {
+            throw std::invalid_argument(
+                "MSE accumulation produced a non-finite value"
+            );
+        }
     }
 
+    const double average_loss =
+        total_loss / static_cast<double>(inputs.size());
+
+    if (!std::isfinite(average_loss) ||
+        average_loss > static_cast<double>(
+            std::numeric_limits<float>::max()
+        )) {
+        throw std::invalid_argument(
+            "Average MSE produced an invalid value"
+        );
+    }
+
+    return static_cast<float>(average_loss);
+}
     // Regression: Mean Absolute Error
     float evaluate_mae(
-        Sequential& network,
-        const std::vector<Tensor>& inputs,
-        const std::vector<Tensor>& targets
-    ) const {
-        validate_dataset(network, inputs, targets);
+    Sequential& network,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets
+) const {
+    validate_dataset(network, inputs, targets);
 
-        float total_error = 0.0f;
+    double total_error = 0.0;
 
-        for (std::size_t i = 0; i < inputs.size(); ++i) {
-            const Tensor predictions = network.forward(inputs[i]);
-            const Tensor& target = targets[i];
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        const Tensor predictions = network.forward(inputs[i]);
+        const Tensor& target = targets[i];
 
-            if (predictions.shape() != target.shape()) {
-                throw std::invalid_argument(
-                    "Predictions and targets must have the same shape"
-                );
-            }
-
-            if (predictions.size() == 0) {
-                throw std::invalid_argument(
-                    "Cannot evaluate empty prediction tensors"
-                );
-            }
-
-            float sample_error = 0.0f;
-
-            for (std::size_t j = 0; j < predictions.size(); ++j) {
-                const float prediction = predictions.data()[j];
-                const float expected = target.data()[j];
-
-                if (!std::isfinite(prediction) ||
-                    !std::isfinite(expected)) {
-                    throw std::invalid_argument(
-                        "MAE requires finite values"
-                    );
-                }
-
-                sample_error += std::fabs(prediction - expected);
-
-                if (!std::isfinite(sample_error)) {
-                    throw std::invalid_argument(
-                        "MAE sample accumulation produced a non-finite value"
-                    );
-                }
-            }
-
-            const float average_sample_error =
-                sample_error / static_cast<float>(predictions.size());
-
-            if (!std::isfinite(average_sample_error)) {
-                throw std::invalid_argument(
-                    "Average sample MAE produced a non-finite value"
-                );
-            }
-
-            total_error += average_sample_error;
-
-            if (!std::isfinite(total_error)) {
-                throw std::invalid_argument(
-                    "MAE accumulation produced a non-finite value"
-                );
-            }
-        }
-
-        const float average_error =
-            total_error / static_cast<float>(inputs.size());
-
-        if (!std::isfinite(average_error)) {
+        if (predictions.shape() != target.shape()) {
             throw std::invalid_argument(
-                "Average MAE produced a non-finite value"
+                "Predictions and targets must have the same shape"
             );
         }
 
-        return average_error;
+        if (predictions.size() == 0) {
+            throw std::invalid_argument(
+                "Cannot evaluate empty prediction tensors"
+            );
+        }
+
+        double sample_error = 0.0;
+
+        for (std::size_t j = 0; j < predictions.size(); ++j) {
+            const float prediction = predictions.data()[j];
+            const float expected = target.data()[j];
+
+            if (!std::isfinite(prediction) ||
+                !std::isfinite(expected)) {
+                throw std::invalid_argument(
+                    "MAE requires finite values"
+                );
+            }
+
+            sample_error += std::fabs(
+                static_cast<double>(prediction) -
+                static_cast<double>(expected)
+            );
+
+            if (!std::isfinite(sample_error)) {
+                throw std::invalid_argument(
+                    "MAE sample accumulation produced a non-finite value"
+                );
+            }
+        }
+
+        const double average_sample_error =
+            sample_error / static_cast<double>(predictions.size());
+
+        if (!std::isfinite(average_sample_error)) {
+            throw std::invalid_argument(
+                "Average sample MAE produced a non-finite value"
+            );
+        }
+
+        total_error += average_sample_error;
+
+        if (!std::isfinite(total_error)) {
+            throw std::invalid_argument(
+                "MAE accumulation produced a non-finite value"
+            );
+        }
     }
 
+    const double average_error =
+        total_error / static_cast<double>(inputs.size());
+
+    if (!std::isfinite(average_error) ||
+        average_error > static_cast<double>(
+            std::numeric_limits<float>::max()
+        )) {
+        throw std::invalid_argument(
+            "Average MAE produced an invalid value"
+        );
+    }
+
+    return static_cast<float>(average_error);
+}
     // Regression: Root Mean Squared Error
     float evaluate_rmse(
         Sequential& network,

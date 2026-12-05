@@ -57,297 +57,247 @@ public:
         return loss;
     }
 
-    // MSE-training met online gradient descent.
-    std::vector<float> train(
-        Sequential& network,
-        Optimizer& optimizer,
-        const std::vector<Tensor>& inputs,
-        const std::vector<Tensor>& targets,
-        std::size_t epochs,
-        EpochCallback callback = {},
-        std::size_t start_epoch = 0
-    ) const {
-        if (inputs.empty()) {
-            throw std::invalid_argument(
-                "Training dataset cannot be empty"
-            );
-        }
+// MSE-training met online gradient descent.
+std::vector<float> train(
+    Sequential& network,
+    Optimizer& optimizer,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets,
+    std::size_t epochs,
+    EpochCallback callback = {},
+    std::size_t start_epoch = 0
+) const {
+    validate_training_request(
+        network,
+        inputs,
+        targets,
+        epochs,
+        start_epoch
+    );
 
-        if (inputs.size() != targets.size()) {
-            throw std::invalid_argument(
-                "Inputs and targets must have the same size"
-            );
-        }
+    validate_dataset_shapes(inputs, targets);
 
-        if (epochs == 0) {
-            throw std::invalid_argument(
-                "Number of epochs must be greater than zero"
-            );
-        }
+    std::vector<float> loss_history;
+    loss_history.reserve(epochs);
 
-        std::vector<float> loss_history;
-        loss_history.reserve(epochs);
-
-        for (std::size_t epoch = 0; epoch < epochs; ++epoch) {
-            float total_loss = 0.0f;
-
-            for (std::size_t i = 0; i < inputs.size(); ++i) {
-                total_loss += train_step(
-                    network,
-                    optimizer,
-                    inputs[i],
-                    targets[i]
-                );
-            }
-
-            const float average_loss =
-                total_loss / static_cast<float>(inputs.size());
-
-            loss_history.push_back(average_loss);
-
-            if (callback) {
-                callback(
-                    start_epoch + epoch + 1,
-                    network,
-                    average_loss
-                );
-            }
-        }
-
-        return loss_history;
-    }
-
-    // MSE-training met mini-batches.
-    std::vector<float> train_mini_batch(
-        Sequential& network,
-        Optimizer& optimizer,
-        const std::vector<Tensor>& inputs,
-        const std::vector<Tensor>& targets,
-        std::size_t epochs,
-        std::size_t batch_size,
-        EpochCallback callback = {},
-        std::size_t start_epoch = 0
-    ) const {
-        if (network.size() == 0) {
-            throw std::logic_error(
-                "Cannot train an empty network"
-            );
-        }
-
-        if (inputs.empty()) {
-            throw std::invalid_argument(
-                "Training dataset cannot be empty"
-            );
-        }
-
-        if (inputs.size() != targets.size()) {
-            throw std::invalid_argument(
-                "Inputs and targets must have the same size"
-            );
-        }
-
-        if (epochs == 0) {
-            throw std::invalid_argument(
-                "Number of epochs must be greater than zero"
-            );
-        }
-
-        if (epochs >
-            std::numeric_limits<std::size_t>::max() - start_epoch) {
-            throw std::invalid_argument(
-                "Epoch range exceeds supported limit"
-            );
-        }
-
-        if (batch_size == 0) {
-            throw std::invalid_argument(
-                "Batch size must be greater than zero"
-            );
-        }
-
-        const auto input_shape = inputs[0].shape();
-        const auto target_shape = targets[0].shape();
-
-        if (input_shape.size() != 2 ||
-            input_shape[0] != 1 ||
-            target_shape.size() != 2 ||
-            target_shape[0] != 1) {
-            throw std::invalid_argument(
-                "Each training example must have batch dimension 1"
-            );
-        }
+    for (std::size_t epoch = 0; epoch < epochs; ++epoch) {
+        double total_loss = 0.0f;
 
         for (std::size_t i = 0; i < inputs.size(); ++i) {
-            if (inputs[i].shape() != input_shape ||
-                targets[i].shape() != target_shape) {
-                throw std::invalid_argument(
-                    "All training examples must have matching shapes"
-                );
-            }
+            total_loss += static_cast<double>(
+            train_step(
+                network,
+                optimizer,
+                inputs[i],
+                targets[i]
+    )
+);
         }
 
-        std::vector<float> loss_history;
-        loss_history.reserve(epochs);
+        const float average_loss = static_cast<float>(
+        total_loss / static_cast<double>(inputs.size())
+    );
 
-        for (std::size_t epoch = 0; epoch < epochs; ++epoch) {
-            float total_epoch_loss = 0.0f;
+        loss_history.push_back(average_loss);
 
-            for (
-                std::size_t batch_start = 0;
-                batch_start < inputs.size();
-                batch_start += batch_size
-            ) {
-                const std::size_t current_batch_size =
-                    std::min(
-                        batch_size,
-                        inputs.size() - batch_start
-                    );
-
-                network.zero_grad();
-
-                float batch_loss = 0.0f;
-
-                for (
-                    std::size_t j = 0;
-                    j < current_batch_size;
-                    ++j
-                ) {
-                    const std::size_t index = batch_start + j;
-
-                    Tensor predictions =
-                        network.forward(inputs[index]);
-
-                    const float loss =
-                        mean_squared_error(
-                            predictions,
-                            targets[index]
-                        );
-
-                    batch_loss += loss;
-
-                    Tensor loss_gradients =
-                        mean_squared_error_backward(
-                            predictions,
-                            targets[index]
-                        );
-
-                    network.backward(loss_gradients, true);
-                }
-
-                const float gradient_scale =
-                    1.0f /
-                    static_cast<float>(current_batch_size);
-
-                network.scale_gradients(gradient_scale);
-
-                optimizer.step(network);
-
-                total_epoch_loss += batch_loss;
-            }
-
-            const float average_epoch_loss =
-                total_epoch_loss /
-                static_cast<float>(inputs.size());
-
-            loss_history.push_back(average_epoch_loss);
-
-            if (callback) {
-                callback(
-                    start_epoch + epoch + 1,
-                    network,
-                    average_epoch_loss
-                );
-            }
+        if (callback) {
+            callback(
+                start_epoch + epoch + 1,
+                network,
+                average_loss
+            );
         }
-
-        return loss_history;
     }
 
+    return loss_history;
+}
+
+// MSE-training met mini-batches.
+std::vector<float> train_mini_batch(
+    Sequential& network,
+    Optimizer& optimizer,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets,
+    std::size_t epochs,
+    std::size_t batch_size,
+    EpochCallback callback = {},
+    std::size_t start_epoch = 0
+) const {
+    validate_training_request(
+        network,
+        inputs,
+        targets,
+        epochs,
+        start_epoch
+    );
+
+    validate_batch_size(batch_size);
+
+    validate_dataset_shapes(inputs, targets);
+
+    std::vector<float> loss_history;
+    loss_history.reserve(epochs);
+
+    for (std::size_t epoch = 0; epoch < epochs; ++epoch) {
+        double total_epoch_loss = 0.0;
+
+        for (
+            std::size_t batch_start = 0;
+            batch_start < inputs.size();
+        ) {
+            const std::size_t current_batch_size =
+                std::min(
+                    batch_size,
+                    inputs.size() - batch_start
+                );
+
+            network.zero_grad();
+
+            double batch_loss = 0.0;
+
+            for (
+                std::size_t j = 0;
+                j < current_batch_size;
+                ++j
+            ) {
+                const std::size_t index = batch_start + j;
+
+                Tensor predictions =
+                    network.forward(inputs[index]);
+
+                const float loss =
+                    mean_squared_error(
+                        predictions,
+                        targets[index]
+                    );
+
+                batch_loss += static_cast<double>(loss);
+
+                Tensor loss_gradients =
+                    mean_squared_error_backward(
+                        predictions,
+                        targets[index]
+                    );
+
+                network.backward(loss_gradients, true);
+            }
+
+            const float gradient_scale =
+                1.0f /
+                static_cast<float>(current_batch_size);
+
+            network.scale_gradients(gradient_scale);
+
+            optimizer.step(network);
+
+            total_epoch_loss += batch_loss;
+
+            batch_start += current_batch_size;
+        }
+
+        const float average_epoch_loss = static_cast<float>(
+    total_epoch_loss / static_cast<double>(inputs.size())
+    );
+
+        loss_history.push_back(average_epoch_loss);
+
+        if (callback) {
+            callback(
+                start_epoch + epoch + 1,
+                network,
+                average_epoch_loss
+            );
+        }
+    }
+
+    return loss_history;
+}
 
     // ==================================================
     // REGRESSION: mini-batch training with validation
     // ==================================================
 
-    TrainingHistory train_mini_batch_with_validation(
-        Sequential& network,
-        Optimizer& optimizer,
-        const std::vector<Tensor>& training_inputs,
-        const std::vector<Tensor>& training_targets,
-        const std::vector<Tensor>& validation_inputs,
-        const std::vector<Tensor>& validation_targets,
-        std::size_t epochs,
-        std::size_t batch_size,
-        EpochCallback callback = {},
-        std::size_t start_epoch = 0
-    ) const {
-        if (epochs == 0) {
-            throw std::invalid_argument(
-                "Number of epochs must be greater than zero"
+TrainingHistory train_mini_batch_with_validation(
+    Sequential& network,
+    Optimizer& optimizer,
+    const std::vector<Tensor>& training_inputs,
+    const std::vector<Tensor>& training_targets,
+    const std::vector<Tensor>& validation_inputs,
+    const std::vector<Tensor>& validation_targets,
+    std::size_t epochs,
+    std::size_t batch_size,
+    EpochCallback callback = {},
+    std::size_t start_epoch = 0
+) const {
+    // Controleer de trainingsdata en trainingsinstellingen.
+    validate_training_request(
+        network,
+        training_inputs,
+        training_targets,
+        epochs,
+        start_epoch
+    );
+
+    validate_batch_size(batch_size);
+
+    validate_dataset_shapes(
+        training_inputs,
+        training_targets
+    );
+
+    // Controleer de validatiedata voordat training begint.
+    validate_dataset_shapes(
+        validation_inputs,
+        validation_targets
+    );
+
+    Evaluator evaluator;
+
+    evaluator.evaluate_mse(
+        network,
+        validation_inputs,
+        validation_targets
+    );
+
+    TrainingHistory history;
+
+    for (std::size_t epoch = 0; epoch < epochs; ++epoch) {
+
+        // Train precies één epoch.
+        const std::vector<float> epoch_losses =
+            train_mini_batch(
+                network,
+                optimizer,
+                training_inputs,
+                training_targets,
+                1,
+                batch_size
+            );
+
+        const float training_loss = epoch_losses.front();
+
+        // Evalueer na de parameterupdate.
+        const float validation_loss =
+            evaluator.evaluate_mse(
+                network,
+                validation_inputs,
+                validation_targets
+            );
+
+        history.append_training(training_loss);
+        history.append_validation(validation_loss);
+
+        if (callback) {
+            callback(
+                start_epoch + epoch + 1,
+                network,
+                training_loss
             );
         }
-
-        if (epochs >
-            std::numeric_limits<std::size_t>::max() - start_epoch) {
-            throw std::invalid_argument(
-                "Epoch range exceeds supported limit"
-            );
-        }
-
-        if (batch_size == 0) {
-            throw std::invalid_argument(
-                "Batch size must be greater than zero"
-            );
-        }
-
-        // Controleer de validation-data voordat training begint.
-        Evaluator evaluator;
-
-        evaluator.evaluate_mse(
-            network,
-            validation_inputs,
-            validation_targets
-        );
-
-        TrainingHistory history;
-
-        for (std::size_t epoch = 0; epoch < epochs; ++epoch) {
-
-            // Train precies één epoch.
-            const std::vector<float> epoch_losses =
-                train_mini_batch(
-                    network,
-                    optimizer,
-                    training_inputs,
-                    training_targets,
-                    1,
-                    batch_size
-                );
-
-            const float training_loss = epoch_losses.front();
-
-            // Evalueer na de parameterupdate.
-            const float validation_loss =
-                evaluator.evaluate_mse(
-                    network,
-                    validation_inputs,
-                    validation_targets
-                );
-
-            // Bewaar beide resultaten afzonderlijk.
-            history.append_training(training_loss);
-            history.append_validation(validation_loss);
-
-            if (callback) {
-                callback(
-                    start_epoch + epoch + 1,
-                    network,
-                    training_loss
-                );
-            }
-        }
-
-        return history;
     }
+
+    return history;
+}
 
 
 TrainingHistory train_mini_batch_with_early_stopping(
@@ -367,64 +317,25 @@ TrainingHistory train_mini_batch_with_early_stopping(
     // VALIDATION
     // ==================================================
 
-    if (network.size() == 0) {
-        throw std::logic_error(
-            "Cannot train an empty network"
-        );
-    }
+    validate_training_request(
+        network,
+        training_inputs,
+        training_targets,
+        epochs,
+        start_epoch
+    );
 
-    if (training_inputs.empty()) {
-        throw std::invalid_argument(
-            "Training dataset cannot be empty"
-        );
-    }
+    validate_batch_size(batch_size);
 
-    if (training_inputs.size() != training_targets.size()) {
-        throw std::invalid_argument(
-            "Training inputs and targets must have the same size"
-        );
-    }
+    validate_dataset_shapes(
+        training_inputs,
+        training_targets
+    );
 
-    if (epochs == 0) {
-        throw std::invalid_argument(
-            "Epochs must be greater than zero"
-        );
-    }
-
-    if (epochs >
-        std::numeric_limits<std::size_t>::max() - start_epoch) {
-        throw std::invalid_argument(
-            "Epoch range exceeds supported limit"
-        );
-    }
-
-    if (batch_size == 0) {
-        throw std::invalid_argument(
-            "Batch size must be greater than zero"
-        );
-    }
-
-    // Validate training shapes before modifying the network.
-    const auto input_shape = training_inputs[0].shape();
-    const auto target_shape = training_targets[0].shape();
-
-    if (input_shape.size() != 2 ||
-        input_shape[0] != 1 ||
-        target_shape.size() != 2 ||
-        target_shape[0] != 1) {
-        throw std::invalid_argument(
-            "Each training example must have batch dimension 1"
-        );
-    }
-
-    for (std::size_t i = 0; i < training_inputs.size(); ++i) {
-        if (training_inputs[i].shape() != input_shape ||
-            training_targets[i].shape() != target_shape) {
-            throw std::invalid_argument(
-                "All training examples must have matching shapes"
-            );
-        }
-    }
+    validate_dataset_shapes(
+        validation_inputs,
+        validation_targets
+    );
 
     // Validate Early Stopping configuration.
     EarlyStopping early_stopping(early_stopping_config);
@@ -535,8 +446,6 @@ TrainingHistory train_mini_batch_with_early_stopping(
     return history;
 }
 
-
-
     // ==================================================
     // CLASSIFICATION: Softmax + Cross-Entropy
     // ==================================================
@@ -594,18 +503,132 @@ TrainingHistory train_mini_batch_with_early_stopping(
         return loss;
     }
 
-    // Classificatietraining met mini-batches.
-    std::vector<float> train_classification_mini_batch(
-        Sequential& network,
-        Optimizer& optimizer,
+ // Classificatietraining met mini-batches.
+std::vector<float> train_classification_mini_batch(
+    Sequential& network,
+    Optimizer& optimizer,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets,
+    std::size_t epochs,
+    std::size_t batch_size,
+    EpochCallback callback = {},
+    std::size_t start_epoch = 0
+) const {
+    // Controleer of het netwerk geschikt is voor classificatie.
+    validate_classification_network(network);
+
+    // Centrale dataset- en epochvalidatie.
+    validate_training_request(
+        network,
+        inputs,
+        targets,
+        epochs,
+        start_epoch
+    );
+
+    validate_batch_size(batch_size);
+
+    validate_dataset_shapes(inputs, targets);
+
+    std::vector<float> loss_history;
+    loss_history.reserve(epochs);
+
+    for (std::size_t epoch = 0; epoch < epochs; ++epoch) {
+        double total_epoch_loss = 0.0;
+
+        for (
+            std::size_t batch_start = 0;
+            batch_start < inputs.size();
+        ) {
+            const std::size_t current_batch_size =
+                std::min(
+                    batch_size,
+                    inputs.size() - batch_start
+                );
+
+            network.zero_grad();
+
+            double batch_loss = 0.0;
+
+            for (
+                std::size_t j = 0;
+                j < current_batch_size;
+                ++j
+            ) {
+                const std::size_t index = batch_start + j;
+
+                // Forward pass: logits.
+                Tensor logits =
+                    network.forward(inputs[index]);
+
+                // Softmax: logits -> probabilities.
+                Tensor probabilities = softmax(logits);
+
+                // Cross-Entropy.
+                const float loss =
+                    cross_entropy(
+                        probabilities,
+                        targets[index]
+                    );
+
+                batch_loss += static_cast<double>(loss);
+
+                // Gecombineerde gradient.
+                Tensor loss_gradients =
+                    softmax_cross_entropy_backward(
+                        probabilities,
+                        targets[index]
+                    );
+
+                network.backward(loss_gradients, true);
+            }
+
+            // Gemiddelde gradient over de batch.
+            const float gradient_scale =
+                1.0f /
+                static_cast<float>(current_batch_size);
+
+            network.scale_gradients(gradient_scale);
+
+            // Eén parameterupdate per batch.
+            optimizer.step(network);
+
+            total_epoch_loss += batch_loss;
+
+            batch_start += current_batch_size;
+        }
+
+        const float average_epoch_loss = static_cast<float>(
+        total_epoch_loss / static_cast<double>(inputs.size())
+    );
+        loss_history.push_back(average_epoch_loss);
+
+        if (callback) {
+            callback(
+                start_epoch + epoch + 1,
+                network,
+                average_epoch_loss
+            );
+        }
+    }
+
+    return loss_history;
+}
+
+private:
+
+    void validate_training_request(
+        const Sequential& network,
         const std::vector<Tensor>& inputs,
         const std::vector<Tensor>& targets,
         std::size_t epochs,
-        std::size_t batch_size,
-        EpochCallback callback = {},
-        std::size_t start_epoch = 0
+        std::size_t start_epoch
     ) const {
-        validate_classification_network(network);
+        if (network.size() == 0) {
+            throw std::logic_error(
+                "Cannot train an empty network"
+            );
+        }
 
         if (inputs.empty()) {
             throw std::invalid_argument(
@@ -631,14 +654,34 @@ TrainingHistory train_mini_batch_with_early_stopping(
                 "Epoch range exceeds supported limit"
             );
         }
+    }
 
+    void validate_batch_size(
+        std::size_t batch_size
+    ) const {
         if (batch_size == 0) {
             throw std::invalid_argument(
                 "Batch size must be greater than zero"
             );
         }
+    }
 
-        // Controleer de vorm van ieder voorbeeld.
+    void validate_dataset_shapes(
+        const std::vector<Tensor>& inputs,
+        const std::vector<Tensor>& targets
+    ) const {
+        if (inputs.empty() || targets.empty()) {
+            throw std::invalid_argument(
+                "Dataset cannot be empty"
+            );
+        }
+
+        if (inputs.size() != targets.size()) {
+            throw std::invalid_argument(
+                "Inputs and targets must have the same size"
+            );
+        }
+
         const auto input_shape = inputs[0].shape();
         const auto target_shape = targets[0].shape();
 
@@ -659,93 +702,6 @@ TrainingHistory train_mini_batch_with_early_stopping(
                 );
             }
         }
-
-        std::vector<float> loss_history;
-        loss_history.reserve(epochs);
-
-        for (std::size_t epoch = 0; epoch < epochs; ++epoch) {
-            float total_epoch_loss = 0.0f;
-
-            for (
-                std::size_t batch_start = 0;
-                batch_start < inputs.size();
-                batch_start += batch_size
-            ) {
-                const std::size_t current_batch_size =
-                    std::min(
-                        batch_size,
-                        inputs.size() - batch_start
-                    );
-
-                // 1. Reset gradients voor deze batch.
-                network.zero_grad();
-
-                float batch_loss = 0.0f;
-
-                // 2. Verwerk ieder voorbeeld afzonderlijk.
-                for (
-                    std::size_t j = 0;
-                    j < current_batch_size;
-                    ++j
-                ) {
-                    const std::size_t index = batch_start + j;
-
-                    // Forward pass: logits.
-                    Tensor logits =
-                        network.forward(inputs[index]);
-
-                    // Softmax: logits -> probabilities.
-                    Tensor probabilities = softmax(logits);
-
-                    // Cross-Entropy.
-                    const float loss =
-                        cross_entropy(
-                            probabilities,
-                            targets[index]
-                        );
-
-                    batch_loss += loss;
-
-                    // Gecombineerde gradient.
-                    Tensor loss_gradients =
-                        softmax_cross_entropy_backward(
-                            probabilities,
-                            targets[index]
-                        );
-
-                    // Accumuleer gradients.
-                    network.backward(loss_gradients, true);
-                }
-
-                // 3. Gemiddelde gradient over de batch.
-                const float gradient_scale =
-                    1.0f /
-                    static_cast<float>(current_batch_size);
-
-                network.scale_gradients(gradient_scale);
-
-                // 4. Eén parameterupdate per batch.
-                optimizer.step(network);
-
-                total_epoch_loss += batch_loss;
-            }
-
-            // Gemiddelde loss over alle voorbeelden.
-            const float average_epoch_loss =
-                total_epoch_loss /
-                static_cast<float>(inputs.size());
-
-            loss_history.push_back(average_epoch_loss);
-
-            if (callback) {
-                callback(
-                    start_epoch + epoch + 1,
-                    network,
-                    average_epoch_loss
-                );
-            }
-        }
-
-        return loss_history;
     }
+
 };

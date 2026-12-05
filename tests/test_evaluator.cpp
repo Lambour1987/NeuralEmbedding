@@ -440,72 +440,53 @@ int main() {
         "Infinite targets should be rejected"
     );
 
-    // Test 17: MSE accumulation overflow afwijzen.
+    // Test 17: MSE accumulation met grote waarden.
+    // De tussenliggende som overschrijdt float,
+    // maar het uiteindelijke gemiddelde is representabel.
 
-    threw = false;
+    Sequential large_network =
+        create_large_output_network(1.5e19f);
 
-    try {
-        Sequential large_network =
-            create_large_output_network(1.5e19f);
+    const std::vector<Tensor> large_inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1})
+    };
 
-        const std::vector<Tensor> large_inputs = {
-            Tensor({1.0f}, {1, 1}),
-            Tensor({1.0f}, {1, 1})
-        };
+    const std::vector<Tensor> large_targets = {
+        Tensor({0.0f}, {1, 1}),
+        Tensor({0.0f}, {1, 1})
+    };
 
-        const std::vector<Tensor> large_targets = {
-            Tensor({0.0f}, {1, 1}),
-            Tensor({0.0f}, {1, 1})
-        };
-
-        evaluator.evaluate_mse(
-            large_network,
-            large_inputs,
-            large_targets
-        );
-    }
-    catch (const std::invalid_argument&) {
-        threw = true;
-    }
-
-    check(
-        threw,
-        "MSE accumulation overflow should be rejected"
+    const float large_mse = evaluator.evaluate_mse(
+        large_network,
+        large_inputs,
+        large_targets
     );
 
-    // Test 18: MAE accumulation overflow afwijzen.
-
-    threw = false;
-
-    try {
-        Sequential large_network =
-            create_large_output_network(2.0e38f);
-
-        const std::vector<Tensor> large_inputs = {
-            Tensor({1.0f}, {1, 1}),
-            Tensor({1.0f}, {1, 1})
-        };
-
-        const std::vector<Tensor> large_targets = {
-            Tensor({0.0f}, {1, 1}),
-            Tensor({0.0f}, {1, 1})
-        };
-
-        evaluator.evaluate_mae(
-            large_network,
-            large_inputs,
-            large_targets
-        );
-    }
-    catch (const std::invalid_argument&) {
-        threw = true;
-    }
-
     check(
-        threw,
-        "MAE accumulation overflow should be rejected"
+        std::isfinite(large_mse) &&
+        std::fabs(large_mse - 2.25e38f) < 1e33f,
+        "MSE should handle large accumulated values"
+    );
+    
+    // Test 18: MAE accumulation met grote waarden.
+    // De tussenliggende som overschrijdt float,
+    // maar het uiteindelijke gemiddelde is representabel.
+
+    Sequential large_mae_network =
+        create_large_output_network(2.0e38f);
+
+    const float large_mae = evaluator.evaluate_mae(
+        large_mae_network,
+        large_inputs,
+        large_targets
     );
 
+    check(
+        std::isfinite(large_mae) &&
+        std::fabs(large_mae - 2.0e38f) < 1e33f,
+        "MAE should handle large accumulated values"
+    );
 
     // Test 19: Cross-Entropy met twee samples.
     // Logits zijn [1, 0].
