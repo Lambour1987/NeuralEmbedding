@@ -14,38 +14,63 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include <limits>
 
 // Mean Squared Error
+
 inline float mean_squared_error(
     const Tensor& predictions,
     const Tensor& targets
 ) {
     if (predictions.shape() != targets.shape()) {
         throw std::invalid_argument(
-            "Predictions and targets must have the same shape"
+            "MSE: predictions and targets must have the same shape"
         );
     }
 
     if (predictions.size() == 0) {
         throw std::invalid_argument(
-            "Cannot calculate MSE for empty tensors"
+            "MSE: tensors must not be empty"
         );
     }
 
     double sum = 0.0;
 
     for (std::size_t i = 0; i < predictions.size(); ++i) {
-        const double difference =
-            static_cast<double>(predictions.data()[i]) -
+        const double prediction =
+            static_cast<double>(predictions.data()[i]);
+
+        const double target =
             static_cast<double>(targets.data()[i]);
+
+        if (!std::isfinite(prediction) ||
+            !std::isfinite(target)) {
+            throw std::invalid_argument(
+                "MSE: predictions and targets must be finite"
+            );
+        }
+
+        const double difference = prediction - target;
 
         sum += difference * difference;
     }
 
-    return static_cast<float>(
-        sum / static_cast<double>(predictions.size())
-    );
+    const double result =
+        sum / static_cast<double>(predictions.size());
+
+    if (!std::isfinite(result) ||
+        result > static_cast<double>(
+            std::numeric_limits<float>::max()
+        )) {
+        throw std::overflow_error(
+            "MSE: result exceeds float range"
+        );
+    }
+
+    return static_cast<float>(result);
 }
+
+
 
 // Mean Squared Error gradient
 inline Tensor mean_squared_error_backward(
@@ -64,14 +89,39 @@ inline Tensor mean_squared_error_backward(
         );
     }
 
-    const float factor =
-        2.0f / static_cast<float>(predictions.size());
+    const double factor =
+        2.0 / static_cast<double>(predictions.size());
+
+    const double float_max =
+        static_cast<double>(std::numeric_limits<float>::max());
 
     std::vector<float> gradients(predictions.size());
 
     for (std::size_t i = 0; i < predictions.size(); ++i) {
-        gradients[i] = factor *
-            (predictions.data()[i] - targets.data()[i]);
+        const double prediction =
+            static_cast<double>(predictions.data()[i]);
+
+        const double target =
+            static_cast<double>(targets.data()[i]);
+
+        if (!std::isfinite(prediction) ||
+            !std::isfinite(target)) {
+            throw std::invalid_argument(
+                "MSE backward: predictions and targets must be finite"
+            );
+        }
+
+        const double difference = prediction - target;
+        const double gradient = factor * difference;
+
+        if (!std::isfinite(gradient) ||
+            std::abs(gradient) > float_max) {
+            throw std::overflow_error(
+                "MSE backward: gradient exceeds float range"
+            );
+        }
+
+        gradients[i] = static_cast<float>(gradient);
     }
 
     return Tensor(
@@ -79,6 +129,7 @@ inline Tensor mean_squared_error_backward(
         predictions.shape()
     );
 }
+
 
 // Cross-Entropy loss for 1D and 2D probability tensors.
 // Predictions and targets must contain valid probability distributions.
@@ -159,10 +210,21 @@ inline float cross_entropy(
         }
     }
 
-    return static_cast<float>(
-        total_loss / static_cast<double>(rows)
-    );
+            const double result =
+        total_loss / static_cast<double>(rows);
+
+    if (!std::isfinite(result) ||
+        result > static_cast<double>(
+            std::numeric_limits<float>::max()
+        )) {
+        throw std::overflow_error(
+            "Cross-Entropy: result exceeds float range"
+        );
+    }
+
+    return static_cast<float>(result);
 }
+
 
 // Gradient of Cross-Entropy with respect to probabilities.
 inline Tensor cross_entropy_backward(
@@ -229,6 +291,16 @@ inline Tensor cross_entropy_backward(
                     epsilon
                 ) * static_cast<double>(rows));
 
+            if (!std::isfinite(gradient) ||
+                std::fabs(gradient) >
+                    static_cast<double>(
+                        std::numeric_limits<float>::max()
+                    )) {
+                throw std::overflow_error(
+                    "Cross-Entropy gradient exceeds float range"
+                );
+            }
+
             gradients[index] = static_cast<float>(gradient);
         }
 
@@ -242,6 +314,7 @@ inline Tensor cross_entropy_backward(
 
     return Tensor(std::move(gradients), shape);
 }
+
 
 // Combined Softmax + Cross-Entropy gradient.
 // Calculates the gradient with respect to the logits.
@@ -320,4 +393,3 @@ inline Tensor softmax_cross_entropy_backward(
 
     return Tensor(std::move(gradients), shape);
 }
-
