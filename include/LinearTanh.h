@@ -17,11 +17,13 @@ public:
         : linear_(std::move(weights), std::move(bias)) {
     }
 
-    Tensor forward(const Tensor& input) const {
+        Tensor forward(const Tensor& input) const {
         input_cache_ = input;
 
-        Tensor output = linear_.forward(input);
-        activation_output_cache_ = tanh_activation(output);
+        linear_output_cache_ = linear_.forward(input);
+        activation_output_cache_ = tanh_activation(
+            linear_output_cache_.value()
+        );
 
         return activation_output_cache_.value();
     }
@@ -112,9 +114,20 @@ public:
         linear_.update_parameters(learning_rate);
     }
 
+    const Tensor& linear_output() const {
+    if (!linear_output_cache_.has_value()) {
+        throw std::logic_error(
+            "Forward must be called before accessing linear output"
+        );
+    }
+
+    return linear_output_cache_.value();
+}
+
 private:
     Linear linear_;
 
     mutable std::optional<Tensor> input_cache_;
     mutable std::optional<Tensor> activation_output_cache_;
+    mutable std::optional<Tensor> linear_output_cache_;
 };

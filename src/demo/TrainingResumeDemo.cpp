@@ -32,22 +32,44 @@ void run_training_resume_demo(
     // 1. Ononderbroken referentietraining
 
     Sequential uninterrupted_network = create_network();
-    GradientDescent uninterrupted_optimizer(0.1f);
+    GradientDescent uninterrupted_optimizer(0.05f);
 
     const std::vector<float> uninterrupted_losses =
-        trainer.train_mini_batch(
-            uninterrupted_network,
-            uninterrupted_optimizer,
-            inputs,
-            targets,
-            total_epochs,
-            resume_batch_size
-        );
+    trainer.train_mini_batch(
+        uninterrupted_network,
+        uninterrupted_optimizer,
+        inputs,
+        targets,
+        total_epochs,
+        resume_batch_size,
+
+        [&](std::size_t epoch,
+        const Sequential& current_network,
+        float training_loss) {
+
+        // Maak een kopie zodat Evaluator een niet-const
+        // Sequential kan ontvangen.
+        Sequential evaluation_network = current_network;
+
+        const float post_update_mse =
+            evaluator.evaluate_mse(
+                evaluation_network,
+                inputs,
+                targets
+            );
+
+        std::cout
+            << "[Uninterrupted] Epoch " << epoch
+            << " | Training loss: " << training_loss
+            << " | MSE after update: " << post_update_mse
+            << '\n';
+    }
+    );
 
     // 2. Eerste trainingsfase
 
     Sequential interrupted_network = create_network();
-    GradientDescent interrupted_optimizer(0.1f);
+    GradientDescent interrupted_optimizer(0.05f);
 
     TrainingState training_state;
     training_state.completed_epochs = 0;

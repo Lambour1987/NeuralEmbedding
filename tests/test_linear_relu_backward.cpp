@@ -1,4 +1,9 @@
 //24-11-2026
+//7-12-2026
+
+
+//24-11-2026
+
 #include "../include/LinearReLu.h"
 
 #include <cmath>
@@ -26,12 +31,137 @@ void check_near(
     }
 }
 
+// Berekent de scalar loss voor een gegeven input en parameters.
+float calculate_loss(
+    const Tensor& input,
+    const Tensor& weights,
+    const Tensor& bias,
+    const Tensor& upstream
+)
+{
+    LinearReLU layer(weights, bias);
+    Tensor output = layer.forward(input);
+
+    float loss = 0.0f;
+
+    for (std::size_t i = 0; i < output.size(); ++i) {
+        loss += output.data()[i] * upstream.data()[i];
+    }
+
+    return loss;
+}
+
+void test_numerical_gradients()
+{
+    constexpr float epsilon = 0.001f;
+
+    Tensor input(
+        {0.5f, -0.3f, 0.8f, 0.2f},
+        {2, 2}
+    );
+
+    Tensor weights(
+        {0.2f, -0.4f, 0.3f, 0.5f},
+        {2, 2}
+    );
+
+    Tensor bias(
+        {0.5f, -0.2f},
+        {2}
+    );
+
+    Tensor upstream(
+        {0.7f, -0.5f, 0.3f, 0.8f},
+        {2, 2}
+    );
+
+    LinearReLU layer(weights, bias);
+
+    layer.forward(input);
+    Tensor input_gradients = layer.backward(upstream);
+
+    // Input gradients
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        auto plus = input.data();
+        auto minus = input.data();
+
+        plus[i] += epsilon;
+        minus[i] -= epsilon;
+
+        Tensor input_plus(plus, input.shape());
+        Tensor input_minus(minus, input.shape());
+
+        const float numerical =
+            (calculate_loss(input_plus, weights, bias, upstream) -
+             calculate_loss(input_minus, weights, bias, upstream))
+            / (2.0f * epsilon);
+
+        check_near(
+            input_gradients.data()[i],
+            numerical,
+            "Numerical input gradient incorrect"
+        );
+    }
+
+    // Weight gradients
+    const Tensor& analytical_weights = layer.weight_gradients();
+
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+        auto plus = weights.data();
+        auto minus = weights.data();
+
+        plus[i] += epsilon;
+        minus[i] -= epsilon;
+
+        Tensor weights_plus(plus, weights.shape());
+        Tensor weights_minus(minus, weights.shape());
+
+        const float numerical =
+            (calculate_loss(input, weights_plus, bias, upstream) -
+             calculate_loss(input, weights_minus, bias, upstream))
+            / (2.0f * epsilon);
+
+        check_near(
+            analytical_weights.data()[i],
+            numerical,
+            "Numerical weight gradient incorrect"
+        );
+    }
+
+    // Bias gradients
+    const Tensor& analytical_bias = layer.bias_gradients();
+
+    for (std::size_t i = 0; i < bias.size(); ++i) {
+        auto plus = bias.data();
+        auto minus = bias.data();
+
+        plus[i] += epsilon;
+        minus[i] -= epsilon;
+
+        Tensor bias_plus(plus, bias.shape());
+        Tensor bias_minus(minus, bias.shape());
+
+        const float numerical =
+            (calculate_loss(input, weights, bias_plus, upstream) -
+             calculate_loss(input, weights, bias_minus, upstream))
+            / (2.0f * epsilon);
+
+        check_near(
+            analytical_bias.data()[i],
+            numerical,
+            "Numerical bias gradient incorrect"
+        );
+    }
+
+    std::cout << "Numerical ReLU gradient tests passed!\n";
+}
+
 int main()
 {
     // Input: [1, 2]
     Tensor input({1, 2}, {1, 2});
 
-    // Gewichten: beide positieve outputs
+    // Identiteitsmatrix als gewichten.
     Tensor weights({1, 0, 0, 1}, {2, 2});
 
     Tensor bias({0, -3}, {2});
@@ -50,8 +180,6 @@ int main()
 
     Tensor input_gradients = layer.backward(output_gradients);
 
-    // De tweede gradient moet door ReLU nul worden.
-    // dX = [2, 0]
     check(
         input_gradients.shape() == std::vector<std::size_t>{1, 2},
         "Input gradient shape incorrect"
@@ -60,7 +188,6 @@ int main()
     check_near(input_gradients.data()[0], 2, "dX[0] incorrect");
     check_near(input_gradients.data()[1], 0, "dX[1] incorrect");
 
-    // dW = [[2, 0], [4, 0]]
     const Tensor& weight_gradients = layer.weight_gradients();
 
     check_near(weight_gradients.data()[0], 2, "dW[0] incorrect");
@@ -72,6 +199,8 @@ int main()
 
     check_near(bias_gradients.data()[0], 2, "db[0] incorrect");
     check_near(bias_gradients.data()[1], 0, "db[1] incorrect");
+
+    test_numerical_gradients();
 
     std::cout << "All LinearReLU backward tests passed!\n";
 

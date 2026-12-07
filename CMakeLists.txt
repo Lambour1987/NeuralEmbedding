@@ -269,6 +269,7 @@ add_executable(
     src/demo/ModelCheckpointDemo.cpp
     src/demo/TrainingResumeDemo.cpp
     src/demo/TrainingExecutionDemo.cpp
+    src/demo/LinearRegressionDemo.cpp
     src/ModelSerializer.cpp
     src/demo/DemoSetup.cpp
     src/demo/DemoDataset.cpp

@@ -310,20 +310,21 @@ inline const Tensor& Linear::bias_gradients() const
     return bias_gradients_.value();
 }
 
+
 inline void Linear::update_parameters(float learning_rate)
 {
-    // Controleer de learning rate
+    // Controleer de learning rate.
     if (!std::isfinite(learning_rate) || learning_rate <= 0.0f) {
         throw std::invalid_argument(
             "Learning rate must be a positive finite number"
         );
     }
 
-    // Haal de berekende gradients op
+    // Haal de berekende gradients op.
     const Tensor& weight_gradient = weight_gradients();
     const Tensor& bias_gradient = bias_gradients();
 
-    // Controleer of de gradientvormen overeenkomen
+    // Controleer of de gradientvormen overeenkomen.
     if (weight_gradient.shape() != weights_.shape() ||
         bias_gradient.shape() != bias_.shape()) {
         throw std::logic_error(
@@ -331,23 +332,35 @@ inline void Linear::update_parameters(float learning_rate)
         );
     }
 
-    // Bereken de nieuwe weights
+    // Bereken de nieuwe weights.
     std::vector<float> updated_weights = weights_.data();
 
     for (std::size_t i = 0; i < updated_weights.size(); ++i) {
         updated_weights[i] -=
             learning_rate * weight_gradient.data()[i];
+
+        if (!std::isfinite(updated_weights[i])) {
+            throw std::overflow_error(
+                "Updated weights contain non-finite values"
+            );
+        }
     }
 
-    // Bereken de nieuwe biases
+    // Bereken de nieuwe biases.
     std::vector<float> updated_bias = bias_.data();
 
     for (std::size_t i = 0; i < updated_bias.size(); ++i) {
         updated_bias[i] -=
             learning_rate * bias_gradient.data()[i];
+
+        if (!std::isfinite(updated_bias[i])) {
+            throw std::overflow_error(
+                "Updated biases contain non-finite values"
+            );
+        }
     }
 
-    // Bouw nieuwe Tensor-objecten
+    // Bouw de nieuwe Tensor-objecten.
     Tensor new_weights(
         std::move(updated_weights),
         weights_.shape()
@@ -358,8 +371,7 @@ inline void Linear::update_parameters(float learning_rate)
         bias_.shape()
     );
 
-    // Vervang de oude parameters
+    // Vervang pas nu de bestaande parameters.
     weights_ = std::move(new_weights);
     bias_ = std::move(new_bias);
 }
-

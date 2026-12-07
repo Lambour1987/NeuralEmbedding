@@ -7,6 +7,7 @@
 #include <iostream>
 #include <iomanip>
 #include <vector>
+#include <stdexcept>
 
 void inspect_activations(
     Sequential& network,
@@ -179,7 +180,35 @@ void inspect_initial_gradients(
     }
 }
 
-void inspect_gradients(const Sequential& network) {
+void inspect_gradients(
+    Sequential& network,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets
+) {
+    if (inputs.empty() || inputs.size() != targets.size()) {
+        throw std::invalid_argument(
+            "Gradient inspection requires matching non-empty datasets."
+        );
+    }
+
+    network.zero_grad();
+
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        Tensor predictions = network.forward(inputs[i]);
+
+        Tensor loss_gradients =
+            mean_squared_error_backward(
+                predictions,
+                targets[i]
+            );
+
+        network.backward(loss_gradients, true);
+    }
+
+    network.scale_gradients(
+        1.0f / static_cast<float>(inputs.size())
+    );
+
     std::cout << "\n=== Gradient inspection ===\n";
 
     for (std::size_t layer = 0; layer < network.size(); ++layer) {

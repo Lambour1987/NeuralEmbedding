@@ -296,7 +296,7 @@ void ModelSerializer::load(
             read_value<std::uint8_t>(stream);
 
         if (raw_type >
-            static_cast<std::uint8_t>(LayerType::LeakyReLU)) {
+            static_cast<std::uint8_t>(LayerType::Tanh)) {
             throw std::runtime_error(
                 "Invalid layer type in checkpoint"
             );

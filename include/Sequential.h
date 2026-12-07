@@ -1,12 +1,15 @@
 //28-10-2026
 //24-11-2026: volledig aangepast.
 //25-11-2026: volledig aangepast
+//7-12-2026: volledig aangepast
 
 
 #pragma once
 
 #include "LinearReLu.h"
 #include "LinearLeakyReLU.h"
+#include "LinearSigmoid.h"
+#include "LinearTanh.h"
 
 #include <cmath>
 #include <cstddef>
@@ -16,11 +19,14 @@
 #include <variant>
 #include <vector>
 
-//27-11-26: nieuwe class
+// Bestaande numerieke waarden blijven behouden.
+// Dit is belangrijk voor compatibiliteit met opgeslagen modellen.
 enum class LayerType {
-    Linear,
-    ReLU,
-    LeakyReLU
+    Linear = 0,
+    ReLU = 1,
+    LeakyReLU = 2,
+    Sigmoid = 3,
+    Tanh = 4
 };
 
 struct LayerParameters {
@@ -34,17 +40,32 @@ class Sequential {
 public:
     void add(LinearReLU layer) {
         layers_.push_back(std::move(layer));
+        forward_cache_valid_ = false;
     }
 
     void add(LinearLeakyReLU layer) {
         layers_.push_back(std::move(layer));
+        forward_cache_valid_ = false;
+    }
+
+    void add(LinearSigmoid layer) {
+        layers_.push_back(std::move(layer));
+        forward_cache_valid_ = false;
+    }
+
+    void add(LinearTanh layer) {
+        layers_.push_back(std::move(layer));
+        forward_cache_valid_ = false;
     }
 
     void add(Linear layer) {
         layers_.push_back(std::move(layer));
+        forward_cache_valid_ = false;
     }
 
     Tensor forward(const Tensor& input) const {
+        // Een nieuwe forward-pass maakt de vorige cache ongeldig.
+        forward_cache_valid_ = false;
         input_cache_.clear();
 
         Tensor output = input;
@@ -60,6 +81,9 @@ public:
             );
         }
 
+        // Alleen een volledig geslaagde forward-pass is geldig.
+        forward_cache_valid_ = true;
+
         return output;
     }
 
@@ -67,9 +91,10 @@ public:
         const Tensor& output_gradients,
         bool accumulate = false
     ) {
-        if (input_cache_.size() != layers_.size()) {
+        if (!forward_cache_valid_ ||
+            input_cache_.size() != layers_.size()) {
             throw std::logic_error(
-                "Forward must be called before backward"
+                "A successful forward pass must be called before backward"
             );
         }
 
@@ -78,11 +103,11 @@ public:
         for (std::size_t i = layers_.size(); i-- > 0;) {
             gradients = std::visit(
                 [&](auto& current_layer) -> Tensor {
-                    using LayerType =
+                    using Type =
                         std::decay_t<decltype(current_layer)>;
 
                     if constexpr (
-                        std::is_same_v<LayerType, Linear>
+                        std::is_same_v<Type, Linear>
                     ) {
                         return current_layer.backward(
                             input_cache_[i],
@@ -140,6 +165,7 @@ public:
             );
         }
 
+        // Controleer eerst of alle lagen gradients hebben.
         for (const auto& layer : layers_) {
             std::visit(
                 [](const auto& current_layer) {
@@ -149,6 +175,8 @@ public:
                 layer
             );
         }
+
+        forward_cache_valid_ = false;
 
         for (auto& layer : layers_) {
             std::visit(
@@ -205,11 +233,11 @@ public:
 
         return std::visit(
             [](const auto& current_layer) -> const Tensor& {
-                using LayerType =
+                using Type =
                     std::decay_t<decltype(current_layer)>;
 
                 if constexpr (
-                    std::is_same_v<LayerType, Linear>
+                    std::is_same_v<Type, Linear>
                 ) {
                     throw std::invalid_argument(
                         "Linear layer has no separate activation output"
@@ -234,11 +262,11 @@ public:
 
         return std::visit(
             [](const auto& current_layer) -> Tensor {
-                using LayerType =
+                using Type =
                     std::decay_t<decltype(current_layer)>;
 
                 if constexpr (
-                    std::is_same_v<LayerType, Linear>
+                    std::is_same_v<Type, Linear>
                 ) {
                     throw std::invalid_argument(
                         "Linear layer has no separate activation function"
@@ -252,7 +280,9 @@ public:
         );
     }
 
-    const Tensor& weights(std::size_t layer_index) const {
+    const Tensor& weights(
+        std::size_t layer_index
+    ) const {
         if (layer_index >= layers_.size()) {
             throw std::out_of_range(
                 "Layer index is out of range"
@@ -267,7 +297,9 @@ public:
         );
     }
 
-    const Tensor& bias(std::size_t layer_index) const {
+    const Tensor& bias(
+        std::size_t layer_index
+    ) const {
         if (layer_index >= layers_.size()) {
             throw std::out_of_range(
                 "Layer index is out of range"
@@ -286,140 +318,162 @@ public:
         return layers_.size();
     }
 
-    //27-11-26
-    LayerType layer_type(std::size_t layer_index) const {
-    if (layer_index >= layers_.size()) {
-        throw std::out_of_range(
-            "Layer index is out of range"
-        );
-    }
-
-    
-    return std::visit(
-        [](const auto& current_layer) -> LayerType {
-            using Type = std::decay_t<decltype(current_layer)>;
-
-            if constexpr (std::is_same_v<Type, Linear>) {
-                return LayerType::Linear;
-            }
-            else if constexpr (std::is_same_v<Type, LinearReLU>) {
-                return LayerType::ReLU;
-            }
-            else {
-                return LayerType::LeakyReLU;
-            }
-        },
-        layers_[layer_index]
-    );
-}
-float negative_slope(std::size_t layer_index) const {
-    if (layer_index >= layers_.size()) {
-        throw std::out_of_range(
-            "Layer index is out of range"
-        );
-    }
-
-    return std::visit(
-        [](const auto& current_layer) -> float {
-            using Type = std::decay_t<decltype(current_layer)>;
-
-            if constexpr (
-                std::is_same_v<Type, LinearLeakyReLU>
-            ) {
-                return current_layer.negative_slope();
-            }
-            else {
-                return 0.0f;
-            }
-        },
-        layers_[layer_index]
-    );
-}
-
-void set_parameters(
-    const std::vector<LayerParameters>& parameters
-) {
-    // Controleer eerst het aantal lagen.
-    if (parameters.size() != layers_.size()) {
-        throw std::invalid_argument(
-            "Checkpoint has an incorrect number of layers"
-        );
-    }
-
-    // Fase 1: valideer alle lagen voordat we iets wijzigen.
-    for (std::size_t i = 0; i < parameters.size(); ++i) {
-        const LayerParameters& current = parameters[i];
-
-        // Controleer het laagtype.
-        if (current.type != layer_type(i)) {
-            throw std::invalid_argument(
-                "Checkpoint layer type does not match network"
+    LayerType layer_type(
+        std::size_t layer_index
+    ) const {
+        if (layer_index >= layers_.size()) {
+            throw std::out_of_range(
+                "Layer index is out of range"
             );
         }
 
-        // Controleer de tensorvormen.
-        if (current.weights.shape() != weights(i).shape()) {
-            throw std::invalid_argument(
-                "Checkpoint weights have incorrect shape"
-            );
-        }
+        return std::visit(
+            [](const auto& current_layer) -> LayerType {
+                using Type =
+                    std::decay_t<decltype(current_layer)>;
 
-        if (current.bias.shape() != bias(i).shape()) {
-            throw std::invalid_argument(
-                "Checkpoint bias has incorrect shape"
-            );
-        }
-
-        // Controleer alle gewichten.
-        for (float value : current.weights.data()) {
-            if (!std::isfinite(value)) {
-                throw std::invalid_argument(
-                    "Checkpoint weights contain non-finite values"
-                );
-            }
-        }
-
-        // Controleer alle biases.
-        for (float value : current.bias.data()) {
-            if (!std::isfinite(value)) {
-                throw std::invalid_argument(
-                    "Checkpoint biases contain non-finite values"
-                );
-            }
-        }
-
-        // Controleer de LeakyReLU-instelling.
-        if (current.type == LayerType::LeakyReLU) {
-            if (!std::isfinite(current.negative_slope) ||
-                current.negative_slope < 0.0f ||
-                current.negative_slope != negative_slope(i)) {
-                throw std::invalid_argument(
-                    "Checkpoint negative slope does not match network"
-                );
-            }
-        }
-    }
-
-    // Fase 2: alle controles zijn geslaagd.
-    // Nu mogen de parameters daadwerkelijk worden vervangen.
-    for (std::size_t i = 0; i < parameters.size(); ++i) {
-        std::visit(
-            [&parameters, i](auto& current_layer) {
-                current_layer.set_parameters(
-                    parameters[i].weights,
-                    parameters[i].bias
-                );
+                if constexpr (
+                    std::is_same_v<Type, Linear>
+                ) {
+                    return LayerType::Linear;
+                }
+                else if constexpr (
+                    std::is_same_v<Type, LinearReLU>
+                ) {
+                    return LayerType::ReLU;
+                }
+                else if constexpr (
+                    std::is_same_v<Type, LinearLeakyReLU>
+                ) {
+                    return LayerType::LeakyReLU;
+                }
+                else if constexpr (
+                    std::is_same_v<Type, LinearSigmoid>
+                ) {
+                    return LayerType::Sigmoid;
+                }
+                else {
+                    return LayerType::Tanh;
+                }
             },
-            layers_[i]
+            layers_[layer_index]
         );
     }
-}
 
+    float negative_slope(
+        std::size_t layer_index
+    ) const {
+        if (layer_index >= layers_.size()) {
+            throw std::out_of_range(
+                "Layer index is out of range"
+            );
+        }
+
+        return std::visit(
+            [](const auto& current_layer) -> float {
+                using Type =
+                    std::decay_t<decltype(current_layer)>;
+
+                if constexpr (
+                    std::is_same_v<Type, LinearLeakyReLU>
+                ) {
+                    return current_layer.negative_slope();
+                }
+                else {
+                    return 0.0f;
+                }
+            },
+            layers_[layer_index]
+        );
+    }
+
+    void set_parameters(
+        const std::vector<LayerParameters>& parameters
+    ) {
+        // Controleer eerst het aantal lagen.
+        if (parameters.size() != layers_.size()) {
+            throw std::invalid_argument(
+                "Checkpoint has an incorrect number of layers"
+            );
+        }
+
+        // Fase 1: valideer alle lagen voordat we iets wijzigen.
+        for (std::size_t i = 0; i < parameters.size(); ++i) {
+            const LayerParameters& current = parameters[i];
+
+            if (current.type != layer_type(i)) {
+                throw std::invalid_argument(
+                    "Checkpoint layer type does not match network"
+                );
+            }
+
+            if (current.weights.shape() != weights(i).shape()) {
+                throw std::invalid_argument(
+                    "Checkpoint weights have incorrect shape"
+                );
+            }
+
+            if (current.bias.shape() != bias(i).shape()) {
+                throw std::invalid_argument(
+                    "Checkpoint bias has incorrect shape"
+                );
+            }
+
+            for (float value : current.weights.data()) {
+                if (!std::isfinite(value)) {
+                    throw std::invalid_argument(
+                        "Checkpoint weights contain non-finite values"
+                    );
+                }
+            }
+
+            for (float value : current.bias.data()) {
+                if (!std::isfinite(value)) {
+                    throw std::invalid_argument(
+                        "Checkpoint biases contain non-finite values"
+                    );
+                }
+            }
+
+            if (current.type == LayerType::LeakyReLU) {
+                if (!std::isfinite(current.negative_slope) ||
+                    current.negative_slope < 0.0f ||
+                    current.negative_slope != negative_slope(i)) {
+                    throw std::invalid_argument(
+                        "Checkpoint negative slope does not match network"
+                    );
+                }
+            }
+        }
+
+        // Fase 2: alle controles zijn geslaagd.
+        // Nu mogen de parameters daadwerkelijk worden vervangen.
+        forward_cache_valid_ = false;
+
+        for (std::size_t i = 0; i < parameters.size(); ++i) {
+            std::visit(
+                [&parameters, i](auto& current_layer) {
+                    current_layer.set_parameters(
+                        parameters[i].weights,
+                        parameters[i].bias
+                    );
+                },
+                layers_[i]
+            );
+        }
+    }
 
 private:
-    std::vector<
-        std::variant<LinearReLU, LinearLeakyReLU, Linear>
-    > layers_;
+    using LayerVariant = std::variant<
+        LinearReLU,
+        LinearLeakyReLU,
+        LinearSigmoid,
+        LinearTanh,
+        Linear
+    >;
+
+    std::vector<LayerVariant> layers_;
 
     mutable std::vector<Tensor> input_cache_;
+    mutable bool forward_cache_valid_ = false;
 };

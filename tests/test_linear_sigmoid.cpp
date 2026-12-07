@@ -28,6 +28,151 @@ void check_near(
     }
 }
 
+
+float calculate_loss(
+    const Tensor& input,
+    const Tensor& weights,
+    const Tensor& bias,
+    const Tensor& upstream
+)
+{
+    LinearSigmoid layer(weights, bias);
+    Tensor output = layer.forward(input);
+
+    float loss = 0.0f;
+
+    for (std::size_t i = 0; i < output.size(); ++i) {
+        loss += output.data()[i] * upstream.data()[i];
+    }
+
+    return loss;
+}
+
+float numerical_gradient(
+    float original_value,
+    float epsilon,
+    const auto& calculate_plus,
+    const auto& calculate_minus
+)
+{
+    (void)original_value;
+
+    return (calculate_plus() - calculate_minus())
+        / (2.0f * epsilon);
+}
+
+
+void test_numerical_gradients()
+{
+    constexpr float epsilon = 0.001f;
+    constexpr float tolerance = 0.0001f;
+
+    Tensor input(
+        {0.5f, -0.3f, 0.8f, 0.2f},
+        {2, 2}
+    );
+
+    Tensor weights(
+        {0.2f, -0.4f, 0.3f, 0.5f},
+        {2, 2}
+    );
+
+    Tensor bias(
+        {0.1f, -0.2f},
+        {2}
+    );
+
+    Tensor upstream(
+        {0.7f, -0.5f, 0.3f, 0.8f},
+        {2, 2}
+    );
+
+    LinearSigmoid layer(weights, bias);
+
+    layer.forward(input);
+    Tensor input_gradients = layer.backward(upstream);
+
+    const auto loss = [&]() {
+        return calculate_loss(input, weights, bias, upstream);
+    };
+
+    // Input gradients
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        auto plus = input.data();
+        auto minus = input.data();
+
+        plus[i] += epsilon;
+        minus[i] -= epsilon;
+
+        Tensor input_plus(plus, input.shape());
+        Tensor input_minus(minus, input.shape());
+
+        const float numerical =
+            (calculate_loss(input_plus, weights, bias, upstream) -
+             calculate_loss(input_minus, weights, bias, upstream))
+            / (2.0f * epsilon);
+
+        check_near(
+            input_gradients.data()[i],
+            numerical,
+            "Numerical input gradient incorrect"
+        );
+    }
+
+    // Weight gradients
+    const Tensor& analytical_weights = layer.weight_gradients();
+
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+        auto plus = weights.data();
+        auto minus = weights.data();
+
+        plus[i] += epsilon;
+        minus[i] -= epsilon;
+
+        Tensor weights_plus(plus, weights.shape());
+        Tensor weights_minus(minus, weights.shape());
+
+        const float numerical =
+            (calculate_loss(input, weights_plus, bias, upstream) -
+             calculate_loss(input, weights_minus, bias, upstream))
+            / (2.0f * epsilon);
+
+        check_near(
+            analytical_weights.data()[i],
+            numerical,
+            "Numerical weight gradient incorrect"
+        );
+    }
+
+    // Bias gradients
+    const Tensor& analytical_bias = layer.bias_gradients();
+
+    for (std::size_t i = 0; i < bias.size(); ++i) {
+        auto plus = bias.data();
+        auto minus = bias.data();
+
+        plus[i] += epsilon;
+        minus[i] -= epsilon;
+
+        Tensor bias_plus(plus, bias.shape());
+        Tensor bias_minus(minus, bias.shape());
+
+        const float numerical =
+            (calculate_loss(input, weights, bias_plus, upstream) -
+             calculate_loss(input, weights, bias_minus, upstream))
+            / (2.0f * epsilon);
+
+        check_near(
+            analytical_bias.data()[i],
+            numerical,
+            "Numerical bias gradient incorrect"
+        );
+    }
+
+    std::cout << "Numerical Sigmoid gradient tests passed!\n";
+}
+
+
 int main()
 {
     // Input: [1, 2]
@@ -128,6 +273,7 @@ int main()
         "db[1] incorrect"
     );
 
+    test_numerical_gradients();
     std::cout << "All LinearSigmoid backward tests passed!\n";
 
     return 0;

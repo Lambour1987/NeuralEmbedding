@@ -18,13 +18,15 @@ public:
     }
 
     Tensor forward(const Tensor& input) const {
-        input_cache_ = input;
+    input_cache_ = input;
 
-        Tensor output = linear_.forward(input);
-        activation_output_cache_ = sigmoid(output);
+    linear_output_cache_ = linear_.forward(input);
+    activation_output_cache_ = sigmoid(
+        linear_output_cache_.value()
+    );
 
-        return activation_output_cache_.value();
-    }
+    return activation_output_cache_.value();
+}
 
     const Tensor& activation_output() const {
         if (!activation_output_cache_.has_value()) {
@@ -35,6 +37,16 @@ public:
 
         return activation_output_cache_.value();
     }
+
+        const Tensor& linear_output() const {
+        if (!linear_output_cache_.has_value()) {
+        throw std::logic_error(
+            "Forward must be called before accessing linear output"
+        );
+    }
+
+    return linear_output_cache_.value();
+}
 
     Tensor backward(
         const Tensor& output_gradients,
@@ -117,4 +129,5 @@ private:
 
     mutable std::optional<Tensor> input_cache_;
     mutable std::optional<Tensor> activation_output_cache_;
+    mutable std::optional<Tensor> linear_output_cache_;
 };

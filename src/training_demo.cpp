@@ -15,6 +15,7 @@
 #include "demo/DemoSetup.h"
 #include "demo/DemoConfig.h"
 #include "demo/DemoDataset.h"
+#include "demo/LinearRegressionDemo.h"
 
 #include <iostream>
 #include <string>
@@ -34,6 +35,8 @@ int main() {
     DemoNetworks networks = create_demo_networks();      
 
     Evaluator evaluator;
+
+    run_linear_regression_demo();
 
     run_initial_diagnostics(
         networks.mini_batch,

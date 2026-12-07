@@ -112,7 +112,7 @@ void run_training_execution_demo(
         std::cout << "\n=== ReLU gradients after epoch "
                   << checkpoint + checkpoint_interval << " ===\n";
 
-        inspect_gradients(mini_batch_network);
+        inspect_gradients(mini_batch_network, inputs, targets);
 
         // Leaky ReLU mini-batch gradient descent.
         std::vector<float> leaky_chunk =
@@ -128,7 +128,7 @@ void run_training_execution_demo(
         std::cout << "\n=== Leaky ReLU gradients after epoch "
                   << checkpoint + checkpoint_interval << " ===\n";
 
-        inspect_gradients(leaky_network);
+        inspect_gradients(leaky_network, inputs, targets);
 
         for (float loss : leaky_chunk) {
             leaky_losses.push_back(loss);

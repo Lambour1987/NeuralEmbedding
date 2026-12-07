@@ -24,7 +24,11 @@ void inspect_initial_gradients(
     const std::vector<Tensor>& targets
 );
 
-void inspect_gradients(const Sequential& network);
+void inspect_gradients(
+    Sequential& network,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets
+);
 
 void run_initial_diagnostics(
     Sequential& relu_network,

@@ -51,10 +51,164 @@ Sequential create_test_network() {
     return network;
 }
 
+Sequential create_sigmoid_network() {
+    Sequential network;
+
+    network.add(LinearSigmoid(
+        Tensor({0.5f, -0.3f}, {1, 2}),
+        Tensor({0.1f, 0.2f}, {2})
+    ));
+
+    return network;
+}
+
+Sequential create_tanh_network() {
+    Sequential network;
+
+    network.add(LinearTanh(
+        Tensor({0.5f, -0.3f}, {1, 2}),
+        Tensor({0.1f, 0.2f}, {2})
+    ));
+
+    return network;
+}
+
+Sequential create_extended_network() {
+    Sequential network;
+
+    // 1 -> 2
+    network.add(LinearReLU(
+        Tensor({0.5f, -0.3f}, {1, 2}),
+        Tensor({0.1f, 0.2f}, {2})
+    ));
+
+    // 2 -> 2
+    network.add(LinearLeakyReLU(
+        Tensor({0.2f, -0.1f, 0.4f, 0.3f}, {2, 2}),
+        Tensor({0.1f, -0.1f}, {2}),
+        0.01f
+    ));
+
+    // 2 -> 2
+    network.add(LinearSigmoid(
+        Tensor({0.3f, 0.2f, -0.2f, 0.5f}, {2, 2}),
+        Tensor({0.1f, 0.2f}, {2})
+    ));
+
+    // 2 -> 2
+    network.add(LinearTanh(
+        Tensor({0.4f, -0.3f, 0.2f, 0.6f}, {2, 2}),
+        Tensor({0.1f, -0.1f}, {2})
+    ));
+
+    // 2 -> 1
+    network.add(Linear(
+        Tensor({0.5f, -0.4f}, {2, 1}),
+        Tensor({0.2f}, {1})
+    ));
+
+    return network;
+}
+
+
 bool tensors_equal(const Tensor& first, const Tensor& second) {
     return first.shape() == second.shape() &&
            first.data() == second.data();
 }
+
+void test_round_trip(
+    Sequential& original,
+    Sequential& restored,
+    const char* filename,
+    const Tensor& input
+) {
+    ModelSerializer serializer;
+
+    const Tensor expected = original.forward(input);
+
+    serializer.save(original, filename);
+    serializer.load(restored, filename);
+
+    const Tensor actual = restored.forward(input);
+
+    check(
+        tensors_equal(expected, actual),
+        "Predictions differ after extended checkpoint round trip"
+    );
+
+    check(
+        original.size() == restored.size(),
+        "Layer count differs after checkpoint round trip"
+    );
+
+    for (std::size_t i = 0; i < original.size(); ++i) {
+        check(
+            original.layer_type(i) == restored.layer_type(i),
+            "Layer type differs after checkpoint round trip"
+        );
+
+        check(
+            tensors_equal(original.weights(i), restored.weights(i)),
+            "Weights differ after checkpoint round trip"
+        );
+
+        check(
+            tensors_equal(original.bias(i), restored.bias(i)),
+            "Bias differs after checkpoint round trip"
+        );
+
+        check(
+            original.negative_slope(i) == restored.negative_slope(i),
+            "Activation slope differs after checkpoint round trip"
+        );
+    }
+
+    std::remove(filename);
+}
+
+void test_sigmoid_round_trip() {
+    Sequential original = create_sigmoid_network();
+    Sequential restored = create_sigmoid_network();
+
+    Tensor input({2.0f}, {1, 1});
+
+    test_round_trip(
+        original,
+        restored,
+        "test_sigmoid_checkpoint.nnckpt",
+        input
+    );
+}
+
+void test_tanh_round_trip() {
+    Sequential original = create_tanh_network();
+    Sequential restored = create_tanh_network();
+
+    Tensor input({2.0f}, {1, 1});
+
+    test_round_trip(
+        original,
+        restored,
+        "test_tanh_checkpoint.nnckpt",
+        input
+    );
+}
+
+void test_extended_network_round_trip() {
+    Sequential original = create_extended_network();
+    Sequential restored = create_extended_network();
+
+    Tensor input({2.0f}, {1, 1});
+
+    test_round_trip(
+        original,
+        restored,
+        "test_extended_checkpoint.nnckpt",
+        input
+    );
+}
+
+
 
 void test_save_and_load() {
     constexpr const char* filename =
@@ -227,6 +381,10 @@ int main() {
         test_missing_file();
         test_wrong_architecture();
         test_corrupted_header();
+
+        test_sigmoid_round_trip();
+        test_tanh_round_trip();
+        test_extended_network_round_trip();
 
         std::cout << "ModelSerializer tests passed!\n";
 

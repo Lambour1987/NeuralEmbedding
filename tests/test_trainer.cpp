@@ -401,71 +401,66 @@ void test_mismatched_validation_data()
 }
 
 
-// Ongeldige trainingsdata mag het netwerk niet wijzigen.
 
-void test_invalid_training_data_preserves_parameters()
+void assert_network_predictions_equal(
+    const Sequential& first,
+    const Sequential& second,
+    const std::vector<Tensor>& inputs
+);
+
+void test_invalid_dataset_shapes_preserves_parameters()
 {
     Sequential network = create_network();
     Sequential reference_network = network;
 
+    // Eerste input heeft bewust rank 1 in plaats van rank 2.
     const std::vector<Tensor> training_inputs = {
-        Tensor({1.0f}, {1, 1}),
+        Tensor({1.0f}, {1}),
         Tensor({2.0f}, {1, 1})
     };
 
-    // Opzettelijk één target te weinig.
     const std::vector<Tensor> training_targets = {
-        Tensor({1.0f}, {1, 1})
-    };
-
-    const std::vector<Tensor> validation_inputs = {
-        Tensor({2.0f}, {1, 1})
-    };
-
-    const std::vector<Tensor> validation_targets = {
+        Tensor({1.0f}, {1, 1}),
         Tensor({4.0f}, {1, 1})
     };
 
-    GradientDescent optimizer(0.1f);
+    GradientDescent optimizer(0.01f);
     Trainer trainer;
 
     bool exception_thrown = false;
 
     try {
-        trainer.train_mini_batch_with_validation(
+        trainer.train_mini_batch(
             network,
             optimizer,
             training_inputs,
             training_targets,
-            validation_inputs,
-            validation_targets,
             5,
             2
         );
     }
-    catch (const std::exception&) {
+    catch (const std::invalid_argument&) {
         exception_thrown = true;
     }
 
     assert(exception_thrown);
 
-    // Controleer of de voorspellingen onveranderd zijn.
-    for (const Tensor& input : validation_inputs) {
-        Tensor expected = reference_network.forward(input);
-        Tensor actual = network.forward(input);
+    // Het netwerk moet ongewijzigd zijn gebleven.
+    const std::vector<Tensor> reference_inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
 
-        assert(expected.shape() == actual.shape());
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        reference_inputs
+    );
 
-        for (std::size_t i = 0; i < expected.data().size(); ++i) {
-            assert(
-                std::fabs(expected.data()[i] - actual.data()[i])
-                < 1e-6f
-            );
-        }
-    }
-
-    std::cout << "Invalid training data preservation test passed!\n";
+    std::cout
+        << "Invalid dataset shapes preservation test passed!\n";
 }
+
 
 // Print de voorspellingen na training.
 void print_predictions(
@@ -531,6 +526,72 @@ void assert_network_predictions_equal(
             );
         }
     }
+}
+
+// Ongeldige trainingsdata mag het netwerk niet wijzigen.
+
+void test_invalid_training_data_preserves_parameters()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    const std::vector<Tensor> training_inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    // Opzettelijk één target te weinig.
+    const std::vector<Tensor> training_targets = {
+        Tensor({1.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_inputs = {
+        Tensor({2.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> validation_targets = {
+        Tensor({4.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.1f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch_with_validation(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            validation_inputs,
+            validation_targets,
+            5,
+            2
+        );
+    }
+    catch (const std::exception&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    // Controleer of de voorspellingen onveranderd zijn.
+    for (const Tensor& input : validation_inputs) {
+        Tensor expected = reference_network.forward(input);
+        Tensor actual = network.forward(input);
+
+        assert(expected.shape() == actual.shape());
+
+        for (std::size_t i = 0; i < expected.data().size(); ++i) {
+            assert(
+                std::fabs(expected.data()[i] - actual.data()[i])
+                < 1e-6f
+            );
+        }
+    }
+
+    std::cout << "Invalid training data preservation test passed!\n";
 }
 
 
@@ -746,6 +807,153 @@ void test_early_stopping_invalid_training_data_preserves_parameters()
         << "Early stopping invalid training data test passed!\n";
 }
 
+
+void test_mismatched_dataset_shapes()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    const std::vector<Tensor> training_inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f, 3.0f}, {1, 2})
+    };
+
+    const std::vector<Tensor> training_targets = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({4.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.01f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            5,
+            2
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    const std::vector<Tensor> reference_inputs = {
+        Tensor({1.0f}, {1, 1})
+    };
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        reference_inputs
+    );
+
+    std::cout
+        << "Mismatched dataset shapes test passed!\n";
+}
+
+
+void test_zero_batch_size_preserves_parameters()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    const std::vector<Tensor> inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> targets = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({4.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.01f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch(
+            network,
+            optimizer,
+            inputs,
+            targets,
+            5,
+            0
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        inputs
+    );
+
+    std::cout
+        << "Zero batch size preservation test passed!\n";
+}
+
+
+void test_invalid_online_dataset_shapes_preserves_parameters()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    const std::vector<Tensor> inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f, 3.0f}, {1, 2})
+    };
+
+    const std::vector<Tensor> targets = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.01f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train(
+            network,
+            optimizer,
+            inputs,
+            targets,
+            1
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        {
+            Tensor({1.0f}, {1, 1})
+        }
+    );
+
+    std::cout
+        << "Invalid online dataset shapes preservation test passed!\n";
+}
+
+
 int main()
 {
     // Dataset: y = x^2
@@ -772,6 +980,10 @@ int main()
     test_empty_validation_data();
     test_mismatched_validation_data();
     test_invalid_training_data_preserves_parameters();
+    test_invalid_dataset_shapes_preserves_parameters();
+    test_mismatched_dataset_shapes();
+    test_zero_batch_size_preserves_parameters();
+    test_invalid_online_dataset_shapes_preserves_parameters();
 
     test_early_stopping_restores_best_model();
     test_early_stopping_completes_all_epochs();

@@ -12,6 +12,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <limits>
 
 void check(bool condition, const char* message)
 {
@@ -32,6 +33,56 @@ void check_near(
         throw std::runtime_error(message);
     }
 }
+
+
+void test_update_parameters_overflow_preserves_parameters()
+{
+    const float max_value = std::numeric_limits<float>::max();
+
+    Tensor weights(
+        {max_value},
+        {1, 1}
+    );
+
+    Tensor bias(
+        {max_value},
+        {1}
+    );
+
+    Linear layer(weights, bias);
+
+    // Maak gradients aan die bij de update overflow veroorzaken.
+    Tensor input({1.0f}, {1, 1});
+    Tensor output_gradients({-max_value}, {1, 1});
+
+    layer.backward(input, output_gradients);
+
+    bool overflow_thrown = false;
+
+    try {
+        layer.update_parameters(2.0f);
+    }
+    catch (const std::overflow_error&) {
+        overflow_thrown = true;
+    }
+
+    check(
+        overflow_thrown,
+        "Parameter update should throw overflow_error"
+    );
+
+    // Controleer dat de oorspronkelijke parameters behouden zijn.
+    check(
+        layer.weights().data()[0] == max_value,
+        "Weights changed after failed parameter update"
+    );
+
+    check(
+        layer.bias().data()[0] == max_value,
+        "Bias changed after failed parameter update"
+    );
+}
+
 
 int main()
 {
@@ -98,6 +149,8 @@ int main()
     check_near(input_gradients.data()[1], 11, "dX[1] incorrect");
     check_near(input_gradients.data()[2], 11, "dX[2] incorrect");
     check_near(input_gradients.data()[3], 25, "dX[3] incorrect");
+
+    test_update_parameters_overflow_preserves_parameters();
 
     std::cout << "All Linear backward tests passed!\n";
 
