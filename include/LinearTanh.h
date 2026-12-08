@@ -96,10 +96,14 @@ public:
     }
 
     void set_parameters(
-        const Tensor& new_weights,
-        const Tensor& new_bias
+    const Tensor& new_weights,
+    const Tensor& new_bias
     ) {
         linear_.set_parameters(new_weights, new_bias);
+
+        input_cache_.reset();
+        linear_output_cache_.reset();
+        activation_output_cache_.reset();
     }
 
     void zero_grad() {
@@ -112,7 +116,12 @@ public:
 
     void update_parameters(float learning_rate) {
         linear_.update_parameters(learning_rate);
+
+        input_cache_.reset();
+        linear_output_cache_.reset();
+        activation_output_cache_.reset();
     }
+
 
     const Tensor& linear_output() const {
     if (!linear_output_cache_.has_value()) {

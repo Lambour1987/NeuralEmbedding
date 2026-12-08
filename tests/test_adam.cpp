@@ -10,6 +10,9 @@
 #include <string>
 #include <limits>
 
+#include <cstddef>
+#include <vector>
+
 namespace {
 
 void require(
@@ -369,6 +372,199 @@ void test_weight_decay_is_decoupled() {
     );
 }
 
+void test_get_state() {
+    Sequential network = create_network();
+    Adam adam(0.1f);
+
+    Tensor input({2.0f}, {1, 1});
+    Tensor target({0.0f}, {1, 1});
+
+    Tensor prediction = network.forward(input);
+    Tensor gradients =
+        mean_squared_error_backward(prediction, target);
+
+    network.backward(gradients);
+    adam.step(network);
+
+    AdamState state = adam.get_state();
+
+    require(state.initialized,
+        "Adam state must be initialized after first step");
+
+    require(state.time_step == 1,
+        "Adam state must contain the current time step");
+
+    require(state.network_metadata.layer_types.size() == 1,
+        "Adam state must contain layer metadata");
+
+    require(state.weight_m.size() == 1 &&
+            state.weight_v.size() == 1 &&
+            state.bias_m.size() == 1 &&
+            state.bias_v.size() == 1,
+        "Adam state must contain all moment vectors");
+}
+
+void test_set_state() {
+    Sequential network_a = create_network();
+    Sequential network_b = create_network();
+
+    Adam original(0.1f);
+    Adam restored(0.1f);
+
+    Tensor input({2.0f}, {1, 1});
+    Tensor target({0.0f}, {1, 1});
+
+    // Eerste update met de oorspronkelijke optimizer.
+    Tensor prediction = network_a.forward(input);
+    Tensor gradients =
+        mean_squared_error_backward(prediction, target);
+
+    network_a.backward(gradients);
+    original.step(network_a);
+
+    // Bewaar en herstel de optimizerstatus.
+    AdamState state = original.get_state();
+    restored.set_state(state);
+
+    // Kopieer ook de netwerkparameters.
+    // AdamState bevat namelijk geen modelparameters.
+    std::vector<LayerParameters> parameters;
+
+    for (std::size_t i = 0; i < network_a.size(); ++i)
+    {
+        parameters.push_back({
+            network_a.layer_type(i),
+            network_a.weights(i),
+            network_a.bias(i),
+            network_a.negative_slope(i)
+        });
+    }
+
+    network_b.set_parameters(parameters);
+
+    require(restored.time_step() == original.time_step(),
+        "Restored Adam must have the original time step");
+
+    // Voer dezelfde tweede update uit met beide netwerken.
+    prediction = network_a.forward(input);
+    gradients = mean_squared_error_backward(prediction, target);
+    network_a.backward(gradients);
+    original.step(network_a);
+
+    prediction = network_b.forward(input);
+    gradients = mean_squared_error_backward(prediction, target);
+    network_b.backward(gradients);
+    restored.step(network_b);
+
+    require_near(
+        network_a.weights(0).data()[0],
+        network_b.weights(0).data()[0],
+        1e-6f,
+        "Restored Adam weight update differs from original"
+    );
+
+    require_near(
+        network_a.bias(0).data()[0],
+        network_b.bias(0).data()[0],
+        1e-6f,
+        "Restored Adam bias update differs from original"
+    );
+
+    require(restored.time_step() == original.time_step(),
+        "Restored Adam time step did not advance correctly");
+}
+
+
+void test_overflow_does_not_modify_state() {
+    Sequential network = create_network();
+    Adam adam(0.1f);
+
+    const float original_weight =
+        network.weights(0).data()[0];
+
+    const float original_bias =
+        network.bias(0).data()[0];
+
+    // Gebruik een zeer grote, maar nog eindige gradient.
+    const float extreme_gradient =
+        std::numeric_limits<float>::max();
+
+    Tensor input({1.0f}, {1, 1});
+
+    network.forward(input);
+
+    network.backward(
+        Tensor({extreme_gradient}, {1, 1})
+    );
+
+    bool rejected = false;
+
+    try {
+        adam.step(network);
+    }
+    catch (const std::overflow_error&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Adam must reject a gradient that causes moment overflow"
+    );
+
+    // Netwerkparameters mogen niet gewijzigd zijn.
+    require(
+        network.weights(0).data()[0] == original_weight,
+        "Failed Adam step must not modify weights"
+    );
+
+    require(
+        network.bias(0).data()[0] == original_bias,
+        "Failed Adam step must not modify biases"
+    );
+
+    // Ook de interne optimizerstatus moet intact blijven.
+    const AdamState state = adam.get_state();
+
+    require(
+        !state.initialized,
+        "Failed Adam step must not initialize optimizer state"
+    );
+
+    require(
+        state.time_step == 0,
+        "Failed Adam step must not advance the time step"
+    );
+
+    require(
+        state.weight_m.empty() &&
+        state.weight_v.empty() &&
+        state.bias_m.empty() &&
+        state.bias_v.empty(),
+        "Failed Adam step must not store partial moments"
+    );
+}
+
+
+void test_invalid_state() {
+    Adam adam;
+
+    AdamState invalid_state;
+    invalid_state.initialized = true;
+
+    bool rejected = false;
+
+    try {
+        adam.set_state(invalid_state);
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(rejected,
+        "Adam must reject an initialized state without metadata");
+}
+
+
 } // namespace
 
 int main() {
@@ -381,6 +577,10 @@ int main() {
         test_weight_decay();
         test_weight_decay_validation();
         test_weight_decay_is_decoupled();
+        test_get_state();
+        test_set_state();
+        test_overflow_does_not_modify_state();
+        test_invalid_state();
 
         std::cout << "All Adam tests passed!\n";
         return 0;

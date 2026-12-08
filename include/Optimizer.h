@@ -3,6 +3,8 @@
 #pragma once
 
 #include "Sequential.h"
+#include <cstdint>
+#include <vector>
 
 class Optimizer {
 public:

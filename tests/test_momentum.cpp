@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <limits>
 
 namespace {
 
@@ -46,6 +47,26 @@ Sequential create_network() {
     network.add(Linear(weights, bias));
 
     return network;
+}
+
+
+
+void perform_training_step(
+    Sequential& network,
+    Momentum& optimizer
+) {
+    Tensor input({1.0f}, {1, 1});
+    Tensor target({2.0f}, {1, 1});
+
+    Tensor prediction = network.forward(input);
+
+    Tensor gradients = mean_squared_error_backward(
+        prediction,
+        target
+    );
+
+    network.backward(gradients);
+    optimizer.step(network);
 }
 
 void test_construction() {
@@ -222,6 +243,147 @@ void test_invalid_parameters() {
     );
 }
 
+void test_get_state() {
+    Sequential network = create_network();
+    Momentum optimizer(0.1f, 0.9f);
+
+    perform_training_step(network, optimizer);
+
+    MomentumState state = optimizer.get_state();
+
+    require(state.initialized, "Momentum state should be initialized");
+
+    require(
+        state.network_metadata.layer_types.size() == 1,
+        "Incorrect number of layer types in Momentum state"
+    );
+
+    require(
+        state.weight_velocity.size() == 1,
+        "Incorrect number of weight velocity tensors"
+    );
+
+    require(
+        state.bias_velocity.size() == 1,
+        "Incorrect number of bias velocity tensors"
+    );
+
+    require_near(
+        state.weight_velocity[0].data()[0],
+        -2.0f,
+        "Incorrect stored weight velocity"
+    );
+
+    require_near(
+        state.bias_velocity[0].data()[0],
+        -2.0f,
+        "Incorrect stored bias velocity"
+    );
+}
+void test_set_state_and_resume() {
+    Sequential original_network = create_network();
+    Momentum original_optimizer(0.1f, 0.9f);
+
+    perform_training_step(
+        original_network,
+        original_optimizer
+    );
+
+    MomentumState saved_state = original_optimizer.get_state();
+
+    Sequential restored_network = create_network();
+    restored_network.set_parameters({
+        {
+            original_network.layer_type(0),
+            original_network.weights(0),
+            original_network.bias(0),
+            original_network.negative_slope(0)
+        }
+    });
+
+    Momentum restored_optimizer(0.1f, 0.9f);
+    restored_optimizer.set_state(saved_state);
+
+    perform_training_step(
+        original_network,
+        original_optimizer
+    );
+
+    perform_training_step(
+        restored_network,
+        restored_optimizer
+    );
+
+    require_near(
+        restored_network.weights(0).data()[0],
+        original_network.weights(0).data()[0],
+        "Restored Momentum weight update differs from original"
+    );
+
+    require_near(
+        restored_network.bias(0).data()[0],
+        original_network.bias(0).data()[0],
+        "Restored Momentum bias update differs from original"
+    );
+}
+
+void test_invalid_state() {
+    Momentum optimizer(0.1f, 0.9f);
+
+    MomentumState invalid_state;
+    invalid_state.initialized = true;
+
+    invalid_state.network_metadata.layer_types = {
+        LayerType::Linear
+    };
+
+    invalid_state.network_metadata.negative_slopes = {
+        0.0f
+    };
+
+    // Er ontbreekt een velocitytensor.
+    bool rejected = false;
+
+    try {
+        optimizer.set_state(invalid_state);
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Momentum accepted a state with inconsistent layer counts"
+    );
+
+    // Een velocity met NaN moet eveneens worden geweigerd.
+    invalid_state.weight_velocity.emplace_back(
+        std::vector<float>{
+            std::numeric_limits<float>::quiet_NaN()
+        },
+        std::vector<std::size_t>{1, 1}
+    );
+
+    invalid_state.bias_velocity.emplace_back(
+        std::vector<float>{0.0f},
+        std::vector<std::size_t>{1}
+    );
+
+    rejected = false;
+
+    try {
+        optimizer.set_state(invalid_state);
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Momentum accepted a state containing NaN"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -240,6 +402,15 @@ int main() {
 
         test_invalid_parameters();
         std::cout << "Momentum validation test passed!\n";
+
+        test_get_state();
+        std::cout << "Momentum get state test passed!\n";
+
+        test_set_state_and_resume();
+        std::cout << "Momentum set state and resume test passed!\n";
+
+        test_invalid_state();
+        std::cout << "Momentum invalid state test passed!\n";
 
         std::cout << "\nAll Momentum tests passed!\n";
         return 0;

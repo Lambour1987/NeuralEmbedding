@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Optimizer.h"
+#include "OptimizerState.h"
 
 #include <cmath>
 #include <cstddef>
@@ -25,15 +26,33 @@ public:
     }
 
     void step(Sequential& network) override {
-        if (network.size() == 0) {
-            throw std::invalid_argument(
-                "Cannot optimize an empty network"
+    if (network.size() == 0) {
+        throw std::invalid_argument(
+            "Cannot optimize an empty network"
+        );
+    }
+
+    if (initialized_) {
+        validate_network(network);
+    }
+
+    // Bereid netwerkmetadata voor voordat parameters wijzigen.
+    std::vector<LayerType> next_layer_types;
+    std::vector<float> next_negative_slopes;
+
+    if (!initialized_) {
+        next_layer_types.reserve(network.size());
+        next_negative_slopes.reserve(network.size());
+
+        for (std::size_t i = 0; i < network.size(); ++i) {
+            next_layer_types.push_back(network.layer_type(i));
+            next_negative_slopes.push_back(
+                network.negative_slope(i)
             );
         }
+    }
 
-        if (initialized_) {
-            validate_network(network);
-        }
+    // Hierna volgen je bestaande berekeningen...
 
         std::vector<Tensor> next_weight_velocity;
         std::vector<Tensor> next_bias_velocity;
@@ -147,21 +166,13 @@ public:
         // Pas eerst het netwerk aan.
         network.set_parameters(next_parameters);
 
-        // Bewaar daarna de nieuwe velocity.
+        // Bewaar daarna de nieuwe optimizerstatus.
         weight_velocity_ = std::move(next_weight_velocity);
         bias_velocity_ = std::move(next_bias_velocity);
 
         if (!initialized_) {
-            layer_types_.reserve(network.size());
-            negative_slopes_.reserve(network.size());
-
-            for (std::size_t i = 0; i < network.size(); ++i) {
-                layer_types_.push_back(network.layer_type(i));
-                negative_slopes_.push_back(
-                    network.negative_slope(i)
-                );
-            }
-
+            layer_types_ = std::move(next_layer_types);
+            negative_slopes_ = std::move(next_negative_slopes);
             initialized_ = true;
         }
     }
@@ -182,6 +193,43 @@ public:
     void set_momentum(float momentum) {
         validate_momentum(momentum);
         momentum_ = momentum;
+    }
+    MomentumState get_state() const {
+    MomentumState state;
+
+    state.initialized = initialized_;
+
+    state.network_metadata.layer_types = layer_types_;
+    state.network_metadata.negative_slopes = negative_slopes_;
+
+    state.weight_velocity = weight_velocity_;
+    state.bias_velocity = bias_velocity_;
+
+    return state;
+}
+
+    void set_state(const MomentumState& state) {
+        validate_state(state);
+
+        // Maak eerst volledige kopieën.
+        // Als een kopie mislukt, blijft de huidige status intact.
+        auto next_weight_velocity = state.weight_velocity;
+        auto next_bias_velocity = state.bias_velocity;
+
+        auto next_layer_types =
+            state.network_metadata.layer_types;
+
+        auto next_negative_slopes =
+            state.network_metadata.negative_slopes;
+
+        // Pas de status pas toe nadat alle kopieën gelukt zijn.
+        weight_velocity_ = std::move(next_weight_velocity);
+        bias_velocity_ = std::move(next_bias_velocity);
+
+        layer_types_ = std::move(next_layer_types);
+        negative_slopes_ = std::move(next_negative_slopes);
+
+        initialized_ = state.initialized;
     }
 
     void reset() {
@@ -225,11 +273,12 @@ private:
     void validate_network(const Sequential& network) const {
         if (network.size() != weight_velocity_.size() ||
             network.size() != bias_velocity_.size() ||
-            network.size() != layer_types_.size()) {
+            network.size() != layer_types_.size() ||
+            network.size() != negative_slopes_.size()) {
             throw std::invalid_argument(
                 "Network structure changed after Momentum initialization"
             );
-        }
+}
 
         for (std::size_t i = 0; i < network.size(); ++i) {
             if (network.layer_type(i) != layer_types_[i] ||
@@ -240,6 +289,66 @@ private:
                     bias_velocity_[i].shape()) {
                 throw std::invalid_argument(
                     "Network structure changed after Momentum initialization"
+                );
+            }
+        }
+
+    }
+        static void validate_state(const MomentumState& state) {
+        const auto& metadata = state.network_metadata;
+
+        if (!state.initialized) {
+            if (!metadata.layer_types.empty() ||
+                !metadata.negative_slopes.empty() ||
+                !state.weight_velocity.empty() ||
+                !state.bias_velocity.empty()) {
+                throw std::invalid_argument(
+                    "Uninitialized Momentum state contains data"
+                );
+            }
+
+            return;
+        }
+
+        const std::size_t layer_count =
+            metadata.layer_types.size();
+
+        if (layer_count == 0 ||
+            metadata.negative_slopes.size() != layer_count ||
+            state.weight_velocity.size() != layer_count ||
+            state.bias_velocity.size() != layer_count) {
+            throw std::invalid_argument(
+                "Momentum state contains inconsistent layer counts"
+            );
+        }
+
+        for (std::size_t i = 0; i < layer_count; ++i) {
+            const auto layer_type =
+                static_cast<std::uint8_t>(metadata.layer_types[i]);
+
+            if (layer_type >
+                static_cast<std::uint8_t>(LayerType::Tanh)) {
+                throw std::invalid_argument(
+                    "Momentum state contains an invalid layer type"
+                );
+            }
+
+            if (!std::isfinite(metadata.negative_slopes[i])) {
+                throw std::invalid_argument(
+                    "Momentum state contains a non-finite negative slope"
+                );
+            }
+
+            validate_velocity_tensor(state.weight_velocity[i]);
+            validate_velocity_tensor(state.bias_velocity[i]);
+        }
+    }
+
+    static void validate_velocity_tensor(const Tensor& tensor) {
+        for (float value : tensor.data()) {
+            if (!std::isfinite(value)) {
+                throw std::invalid_argument(
+                    "Momentum state contains a non-finite velocity"
                 );
             }
         }

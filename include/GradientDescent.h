@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include <string>
 
 class GradientDescent : public Optimizer {
 public:

@@ -108,9 +108,14 @@ public:
     const Tensor& bias() const {
         return linear_.bias();
     }
-    void set_parameters(const Tensor& new_weights,const Tensor& new_bias)
-     {
-    linear_.set_parameters(new_weights, new_bias);
+    void set_parameters(
+    const Tensor& new_weights,
+    const Tensor& new_bias
+    ) {
+        linear_.set_parameters(new_weights, new_bias);
+
+        input_cache_.reset();
+        linear_output_cache_.reset();
     }
 
     void zero_grad() {
@@ -122,13 +127,15 @@ public:
     }
 
     void update_parameters(float learning_rate) {
-        linear_.update_parameters(learning_rate);
-    }
+    linear_.update_parameters(learning_rate);
+
+    input_cache_.reset();
+    linear_output_cache_.reset();
+}
 
     float negative_slope() const {
     return negative_slope_;
 }
-
 
 private:
     Linear linear_;

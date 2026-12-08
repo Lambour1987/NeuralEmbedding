@@ -2,7 +2,8 @@
 //7-12-2026
 
 
-//25-11-26: uitgebreid met numerieke gradienttests
+// 25-11-2026: nieuw aangemaakt
+// 07-12-2026: cache-invalidatietests toegevoegd
 
 #include "../include/LinearLeakyReLU.h"
 
@@ -18,17 +19,26 @@ void check(bool condition, const char* message)
     }
 }
 
-void check_near(
-    float actual,
-    float expected,
-    const char* message
-)
+void check_near(float actual, float expected, const char* message)
 {
     constexpr float tolerance = 0.0001f;
 
     if (std::fabs(actual - expected) > tolerance) {
         throw std::runtime_error(message);
     }
+}
+
+template <typename Function>
+void check_throws_logic_error(Function function, const char* message)
+{
+    try {
+        function();
+    }
+    catch (const std::logic_error&) {
+        return;
+    }
+
+    throw std::runtime_error(message);
 }
 
 // Berekent de scalar loss voor gegeven input en parameters.
@@ -55,25 +65,10 @@ void test_numerical_gradients()
 {
     constexpr float epsilon = 0.001f;
 
-    Tensor input(
-        {0.5f, -0.3f, 0.8f, 0.2f},
-        {2, 2}
-    );
-
-    Tensor weights(
-        {0.2f, -0.4f, 0.3f, 0.5f},
-        {2, 2}
-    );
-
-    Tensor bias(
-        {0.1f, -0.2f},
-        {2}
-    );
-
-    Tensor upstream(
-        {0.7f, -0.5f, 0.3f, 0.8f},
-        {2, 2}
-    );
+    Tensor input({0.5f, -0.3f, 0.8f, 0.2f}, {2, 2});
+    Tensor weights({0.2f, -0.4f, 0.3f, 0.5f}, {2, 2});
+    Tensor bias({0.1f, -0.2f}, {2});
+    Tensor upstream({0.7f, -0.5f, 0.3f, 0.8f}, {2, 2});
 
     LinearLeakyReLU layer(weights, bias);
 
@@ -96,11 +91,8 @@ void test_numerical_gradients()
              calculate_loss(input_minus, weights, bias, upstream))
             / (2.0f * epsilon);
 
-        check_near(
-            input_gradients.data()[i],
-            numerical,
-            "Numerical input gradient incorrect"
-        );
+        check_near(input_gradients.data()[i], numerical,
+                   "Numerical input gradient incorrect");
     }
 
     // Weight gradients
@@ -121,11 +113,8 @@ void test_numerical_gradients()
              calculate_loss(input, weights_minus, bias, upstream))
             / (2.0f * epsilon);
 
-        check_near(
-            analytical_weights.data()[i],
-            numerical,
-            "Numerical weight gradient incorrect"
-        );
+        check_near(analytical_weights.data()[i], numerical,
+                   "Numerical weight gradient incorrect");
     }
 
     // Bias gradients
@@ -146,14 +135,68 @@ void test_numerical_gradients()
              calculate_loss(input, weights, bias_minus, upstream))
             / (2.0f * epsilon);
 
-        check_near(
-            analytical_bias.data()[i],
-            numerical,
-            "Numerical bias gradient incorrect"
-        );
+        check_near(analytical_bias.data()[i], numerical,
+                   "Numerical bias gradient incorrect");
     }
 
     std::cout << "Numerical LeakyReLU gradient tests passed!\n";
+}
+
+void test_cache_invalidation_after_set_parameters()
+{
+    Tensor input({1, 2}, {1, 2});
+    Tensor weights({1, 0, 0, 1}, {2, 2});
+    Tensor bias({0, 0}, {2});
+    Tensor gradients({1, 1}, {1, 2});
+
+    LinearLeakyReLU layer(weights, bias);
+    layer.forward(input);
+
+    Tensor new_weights({2, 0, 0, 2}, {2, 2});
+    Tensor new_bias({0, 0}, {2});
+
+    layer.set_parameters(new_weights, new_bias);
+
+    check_throws_logic_error(
+        [&]() { layer.backward(gradients); },
+        "Backward should fail after set_parameters"
+    );
+
+    check_throws_logic_error(
+        [&]() { layer.linear_output(); },
+        "Linear output should be invalidated after set_parameters"
+    );
+
+    layer.forward(input);
+    layer.backward(gradients);
+}
+
+void test_cache_invalidation_after_update_parameters()
+{
+    Tensor input({1, 2}, {1, 2});
+    Tensor weights({1, 0, 0, 1}, {2, 2});
+    Tensor bias({0, 0}, {2});
+    Tensor gradients({1, 1}, {1, 2});
+
+    LinearLeakyReLU layer(weights, bias);
+
+    layer.forward(input);
+    layer.backward(gradients);
+
+    layer.update_parameters(0.1f);
+
+    check_throws_logic_error(
+        [&]() { layer.backward(gradients); },
+        "Backward should fail after update_parameters"
+    );
+
+    check_throws_logic_error(
+        [&]() { layer.linear_output(); },
+        "Linear output should be invalidated after update_parameters"
+    );
+
+    layer.forward(input);
+    layer.backward(gradients);
 }
 
 int main()
@@ -163,7 +206,6 @@ int main()
 
     // Identiteitsmatrix als gewichten.
     Tensor weights({1, 0, 0, 1}, {2, 2});
-
     Tensor bias({0, -3}, {2});
 
     LinearLeakyReLU layer(weights, bias);
@@ -201,8 +243,11 @@ int main()
     check_near(bias_gradients.data()[1], 0.03f, "db[1] incorrect");
 
     test_numerical_gradients();
+    test_cache_invalidation_after_set_parameters();
+    test_cache_invalidation_after_update_parameters();
 
     std::cout << "All LinearLeakyReLU backward tests passed!\n";
 
     return 0;
 }
+

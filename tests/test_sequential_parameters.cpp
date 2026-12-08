@@ -229,6 +229,84 @@ void test_failed_validation_does_not_change_network() {
     );
 }
 
+
+void test_cache_invalidation_after_set_parameters()
+{
+    Sequential network = create_test_network();
+    const auto parameters = create_test_parameters();
+
+    Tensor input({1.0f}, {1, 1});
+    Tensor output_gradients({1.0f}, {1, 1});
+
+    network.forward(input);
+
+    // Eerst controleren dat backward normaal werkt.
+    network.backward(output_gradients);
+
+    // Parameters vervangen.
+    network.set_parameters(parameters);
+
+    check_throws<std::logic_error>(
+        [&]() { network.backward(output_gradients); },
+        "Backward should fail after set_parameters"
+    );
+
+    // Een nieuwe forward-pass moet backward weer mogelijk maken.
+    network.forward(input);
+    network.backward(output_gradients);
+}
+
+void test_cache_invalidation_after_update_parameters()
+{
+    Sequential network = create_test_network();
+
+    Tensor input({1.0f}, {1, 1});
+    Tensor output_gradients({1.0f}, {1, 1});
+
+    network.forward(input);
+    network.backward(output_gradients);
+
+    network.update_parameters(0.01f);
+
+    check_throws<std::logic_error>(
+        [&]() { network.backward(output_gradients); },
+        "Backward should fail after update_parameters"
+    );
+
+    // Na een nieuwe forward-pass moet backward weer werken.
+    network.forward(input);
+    network.backward(output_gradients);
+}
+
+void test_failed_forward_invalidates_cache()
+{
+    Sequential network = create_test_network();
+
+    Tensor valid_input({1.0f}, {1, 1});
+    Tensor invalid_input({1.0f, 2.0f, 3.0f}, {1, 3});
+    Tensor output_gradients({1.0f}, {1, 1});
+
+    // Eerst een geldige forward-pass uitvoeren.
+    network.forward(valid_input);
+
+    // Daarna een forward-pass uitvoeren met een ongeldige inputvorm.
+    check_throws<std::invalid_argument>(
+        [&]() { network.forward(invalid_input); },
+        "Invalid forward input should be rejected"
+    );
+
+    // De oude forward-cache mag niet meer gebruikt worden.
+    check_throws<std::logic_error>(
+        [&]() { network.backward(output_gradients); },
+        "Backward should fail after an unsuccessful forward pass"
+    );
+
+    // Een nieuwe geldige forward-pass herstelt de situatie.
+    network.forward(valid_input);
+    network.backward(output_gradients);
+}
+
+
 int main() {
     try {
         test_valid_parameter_restoration();
@@ -239,6 +317,9 @@ int main() {
         test_infinity_rejected();
         test_wrong_negative_slope();
         test_failed_validation_does_not_change_network();
+        test_cache_invalidation_after_set_parameters();
+        test_cache_invalidation_after_update_parameters();
+        test_failed_forward_invalidates_cache();
 
         std::cout << "Sequential parameter tests passed!\n";
         return 0;
