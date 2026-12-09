@@ -1243,6 +1243,100 @@ void test_load_legacy_v2_checkpoint() {
 }
 
 
+void test_legacy_checkpoint_resets_optimizer_state() {
+    constexpr const char* filename =
+        "test_training_checkpoint_v2_optimizer.nnckpt";
+
+    Sequential original = create_test_network();
+    Sequential restored_momentum = create_test_network();
+    Sequential restored_adam = create_test_network();
+
+    create_legacy_v2_checkpoint(original, filename);
+
+    TrainingCheckpoint checkpoint;
+
+    TrainingState momentum_training_state;
+    TrainingHistory momentum_history;
+
+    // Momentum vooraf initialiseren met bestaande state.
+    Momentum momentum_optimizer(0.7f, 0.8f);
+    momentum_optimizer.set_state(
+        create_test_momentum_state(restored_momentum)
+    );
+
+    checkpoint.load(
+        restored_momentum,
+        momentum_optimizer,
+        momentum_training_state,
+        momentum_history,
+        filename
+    );
+
+    const MomentumState momentum_state =
+        momentum_optimizer.get_state();
+
+    check(
+        !momentum_state.initialized &&
+        momentum_state.weight_velocity.empty() &&
+        momentum_state.bias_velocity.empty(),
+        "Legacy checkpoint did not reset Momentum state"
+    );
+
+    check(
+        momentum_optimizer.learning_rate() == 0.25f,
+        "Legacy checkpoint did not restore Momentum learning rate"
+    );
+
+    check(
+        momentum_optimizer.momentum() == 0.8f,
+        "Legacy checkpoint changed Momentum hyperparameter"
+    );
+
+    TrainingState adam_training_state;
+    TrainingHistory adam_history;
+
+    // Adam vooraf initialiseren met bestaande state.
+    Adam adam_optimizer(0.6f, 0.85f, 0.995f, 1e-7f, 0.02f);
+    adam_optimizer.set_state(
+        create_test_adam_state(restored_adam)
+    );
+
+    checkpoint.load(
+        restored_adam,
+        adam_optimizer,
+        adam_training_state,
+        adam_history,
+        filename
+    );
+    const AdamState adam_state = adam_optimizer.get_state();
+
+    check(
+        !adam_state.initialized &&
+        adam_state.weight_m.empty() &&
+        adam_state.weight_v.empty() &&
+        adam_state.bias_m.empty() &&
+        adam_state.bias_v.empty() &&
+        adam_state.time_step == 0,
+        "Legacy checkpoint did not reset Adam state"
+    );
+
+    check(
+        adam_optimizer.learning_rate() == 0.25f,
+        "Legacy checkpoint did not restore Adam learning rate"
+    );
+
+    check(
+        adam_optimizer.beta1() == 0.85f &&
+        adam_optimizer.beta2() == 0.995f &&
+        adam_optimizer.epsilon() == 1e-7f &&
+        adam_optimizer.weight_decay() == 0.02f,
+        "Legacy checkpoint changed Adam hyperparameters"
+    );
+
+    std::remove(filename);
+}
+
+
 void create_legacy_v3_checkpoint(
     const Sequential& network,
     const std::string& filename
@@ -1772,6 +1866,7 @@ int main() {
     try {
         test_save_and_load();
         test_load_legacy_v2_checkpoint();
+        test_legacy_checkpoint_resets_optimizer_state();
         test_load_legacy_v3_checkpoint();
 
         test_missing_file();

@@ -849,11 +849,22 @@ void load_checkpoint_transactionally(
 
     staged_optimizer.set_learning_rate(learning_rate);
 
-    // Alleen versie 4 bevat optimizerconfiguratie en interne state.
     // Versie 4 en 5 bevatten optimizerconfiguratie en interne state.
     if (version >= 4)
     {
         read_optimizer_payload(file, staged_optimizer);
+    }
+    else
+    {
+        // Oude checkpoints bevatten geen optimizer-state.
+        // Reset daarom eventuele state uit de bestaande optimizer.
+        if constexpr (
+            std::is_same_v<ConcreteOptimizer, Momentum> ||
+            std::is_same_v<ConcreteOptimizer, Adam>
+        )
+        {
+            staged_optimizer.reset();
+        }
     }
 
     // Lees de historie volgens de indeling van de bestandsversie.
