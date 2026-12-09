@@ -7,6 +7,17 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Centralized compiler warnings
+function(enable_project_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4)
+    else()
+        target_compile_options(${target} PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
+    endif()
+endfunction()
+
 # Neural Network Engine library
 add_library(neural_engine STATIC
     src/ModelSerializer.cpp
@@ -62,25 +73,10 @@ target_include_directories(test_tensor_ops PRIVATE
 )
 
 # Compiler warnings
-if(MSVC)
-    target_compile_options(NeuralEmbedding PRIVATE /W4)
-    target_compile_options(test_tensor PRIVATE /W4)
-    target_compile_options(test_tensor_ops PRIVATE /W4)
-    target_compile_options(benchmark_matmul PRIVATE /W4)
-else()
-    target_compile_options(NeuralEmbedding PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-    target_compile_options(test_tensor PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-    target_compile_options(test_tensor_ops PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-    target_compile_options(benchmark_matmul PRIVATE
-    -Wall -Wextra -Wpedantic
-)
-endif()
+enable_project_warnings(NeuralEmbedding)
+enable_project_warnings(test_tensor)
+enable_project_warnings(test_tensor_ops)
+enable_project_warnings(benchmark_matmul)
 
 # Automated testing with CTest
 enable_testing()
@@ -137,14 +133,7 @@ target_include_directories(
     ${PROJECT_SOURCE_DIR}/include
 )
 
-if(MSVC)
-    target_compile_options(test_trainable_neuron PRIVATE /W4)
-else()
-    target_compile_options(
-        test_trainable_neuron PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_trainable_neuron)
 
 #24-11-26: toegevoegd
 add_executable(
@@ -162,14 +151,7 @@ add_test(
     COMMAND test_linear_backward
 )
 
-if(MSVC)
-    target_compile_options(test_linear_backward PRIVATE /W4)
-else()
-    target_compile_options(
-        test_linear_backward PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_linear_backward)
 
 add_executable(
     test_linear_relu_backward
@@ -186,14 +168,7 @@ add_test(
     COMMAND test_linear_relu_backward
 )
 
-if(MSVC)
-    target_compile_options(test_linear_relu_backward PRIVATE /W4)
-else()
-    target_compile_options(
-        test_linear_relu_backward PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_linear_relu_backward)
 
 
 # Gradient Descent optimizer tests
@@ -212,14 +187,7 @@ add_test(
     COMMAND test_gradient_descent
 )
 
-if(MSVC)
-    target_compile_options(test_gradient_descent PRIVATE /W4)
-else()
-    target_compile_options(
-        test_gradient_descent PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_gradient_descent)
 
 
 # Trainer tests
@@ -238,14 +206,7 @@ add_test(
     COMMAND test_trainer
 )
 
-if(MSVC)
-    target_compile_options(test_trainer PRIVATE /W4)
-else()
-    target_compile_options(
-        test_trainer PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_trainer)
 
 
 # Evaluator tests
@@ -264,14 +225,7 @@ add_test(
     COMMAND test_evaluator
 )
 
-if(MSVC)
-    target_compile_options(test_evaluator PRIVATE /W4)
-else()
-    target_compile_options(
-        test_evaluator PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_evaluator)
 
 
 # Neural network training demo
@@ -297,14 +251,7 @@ target_include_directories(
     ${PROJECT_SOURCE_DIR}/include
 )
 
-if(MSVC)
-    target_compile_options(training_demo PRIVATE /W4)
-else()
-    target_compile_options(
-        training_demo PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(training_demo)
 
 
 # Linear Leaky ReLU backward tests
@@ -323,14 +270,7 @@ add_test(
     COMMAND test_linear_leaky_relu
 )
 
-if(MSVC)
-    target_compile_options(test_linear_leaky_relu PRIVATE /W4)
-else()
-    target_compile_options(
-        test_linear_leaky_relu PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_linear_leaky_relu)
 
 
 # Sequential parameter restoration tests
@@ -349,14 +289,7 @@ add_test(
     COMMAND test_sequential_parameters
 )
 
-if(MSVC)
-    target_compile_options(test_sequential_parameters PRIVATE /W4)
-else()
-    target_compile_options(
-        test_sequential_parameters PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_sequential_parameters)
 
 
 # Model Serializer tests
@@ -388,11 +321,7 @@ add_test(
     COMMAND test_training_checkpoint
 )
 
-if(MSVC)
-    target_compile_options(test_training_checkpoint PRIVATE /W4)
-else()
-    target_compile_options(test_training_checkpoint PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+enable_project_warnings(test_training_checkpoint)
 
 target_include_directories(
     test_model_serializer PRIVATE
@@ -404,14 +333,7 @@ add_test(
     COMMAND test_model_serializer
 )
 
-if(MSVC)
-    target_compile_options(test_model_serializer PRIVATE /W4)
-else()
-    target_compile_options(
-        test_model_serializer PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_model_serializer)
 
 add_executable(
     test_momentum
@@ -459,14 +381,7 @@ add_test(
     COMMAND test_initializers
 )
 
-if(MSVC)
-    target_compile_options(test_initializers PRIVATE /W4)
-else()
-    target_compile_options(
-        test_initializers PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_initializers)
 
 
 # Linear Sigmoid backward tests
@@ -485,14 +400,7 @@ add_test(
     COMMAND test_linear_sigmoid
 )
 
-if(MSVC)
-    target_compile_options(test_linear_sigmoid PRIVATE /W4)
-else()
-    target_compile_options(
-        test_linear_sigmoid PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_linear_sigmoid)
 
 # Linear Tanh backward tests
 add_executable(
@@ -510,14 +418,7 @@ add_test(
     COMMAND test_linear_tanh
 )
 
-if(MSVC)
-    target_compile_options(test_linear_tanh PRIVATE /W4)
-else()
-    target_compile_options(
-        test_linear_tanh PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_linear_tanh)
 
 
 
@@ -537,14 +438,7 @@ add_test(
     COMMAND test_softmax
 )
 
-if(MSVC)
-    target_compile_options(test_softmax PRIVATE /W4)
-else()
-    target_compile_options(
-        test_softmax PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_softmax)
 
 
 # Cross-Entropy tests
@@ -563,14 +457,7 @@ add_test(
     COMMAND test_cross_entropy
 )
 
-if(MSVC)
-    target_compile_options(test_cross_entropy PRIVATE /W4)
-else()
-    target_compile_options(
-        test_cross_entropy PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_cross_entropy)
 
 add_executable(test_softmax_cross_entropy
     tests/test_softmax_cross_entropy.cpp
@@ -585,13 +472,7 @@ add_test(
     COMMAND test_softmax_cross_entropy
 )
 
-if(MSVC)
-    target_compile_options(test_softmax_cross_entropy PRIVATE /W4)
-else()
-    target_compile_options(test_softmax_cross_entropy PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_softmax_cross_entropy)
 
 
 # Classification tests
@@ -610,14 +491,7 @@ add_test(
     COMMAND test_classification
 )
 
-if(MSVC)
-    target_compile_options(test_classification PRIVATE /W4)
-else()
-    target_compile_options(
-        test_classification PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_classification)
 
 
 add_executable(test_classification_hidden_layers
@@ -650,14 +524,7 @@ add_test(
     COMMAND test_training_history
 )
 
-if(MSVC)
-    target_compile_options(test_training_history PRIVATE /W4)
-else()
-    target_compile_options(
-        test_training_history PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_training_history)
 
 
 # Early Stopping tests
@@ -676,11 +543,4 @@ add_test(
     COMMAND test_early_stopping
 )
 
-if(MSVC)
-    target_compile_options(test_early_stopping PRIVATE /W4)
-else()
-    target_compile_options(
-        test_early_stopping PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
+enable_project_warnings(test_early_stopping)
