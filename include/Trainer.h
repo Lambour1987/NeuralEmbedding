@@ -8,6 +8,9 @@
 #include "Evaluator.h"
 #include "TrainingHistory.h"
 #include "EarlyStopping.h"
+#include "Momentum.h"
+#include "Adam.h"
+#include "OptimizerState.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -15,6 +18,7 @@
 #include <limits>
 #include <stdexcept>
 #include <vector>
+#include <variant>
 
 using EpochCallback = std::function<void(
     std::size_t,
@@ -23,6 +27,10 @@ using EpochCallback = std::function<void(
 )>;
 
 class Trainer {
+private:
+    using OptimizerStateSnapshot =
+        std::variant<std::monostate, MomentumState, AdamState>;
+
 public:
 
     // ==================================================
@@ -356,6 +364,7 @@ TrainingHistory train_mini_batch_with_early_stopping(
     TrainingHistory history;
 
     std::vector<LayerParameters> best_parameters;
+    OptimizerStateSnapshot best_optimizer_state;
     best_parameters.reserve(network.size());
 
     std::size_t best_epoch = 0;
@@ -409,6 +418,7 @@ TrainingHistory train_mini_batch_with_early_stopping(
             }
 
             best_epoch = current_epoch;
+            best_optimizer_state = capture_optimizer_state(optimizer);
         }
 
         // Preserve callback behavior.
@@ -432,6 +442,7 @@ TrainingHistory train_mini_batch_with_early_stopping(
     // ==================================================
 
     network.set_parameters(best_parameters);
+    restore_optimizer_state(optimizer, best_optimizer_state);
 
     // ==================================================
     // STORE RESULTS
@@ -616,7 +627,93 @@ std::vector<float> train_classification_mini_batch(
 }
 
 private:
+    OptimizerStateSnapshot capture_optimizer_state(
+        const Optimizer& optimizer
+    ) const {
+        switch (optimizer.type()) {
+        case OptimizerType::GradientDescent:
+            if (dynamic_cast<const GradientDescent*>(&optimizer) == nullptr) {
+                throw std::logic_error(
+                    "Optimizer type does not match its implementation"
+                );
+            }
+            return std::monostate{};
 
+        case OptimizerType::Momentum: {
+            const auto* momentum =
+                dynamic_cast<const Momentum*>(&optimizer);
+
+            if (momentum == nullptr) {
+                throw std::logic_error(
+                    "Optimizer type does not match its implementation"
+                );
+            }
+
+            return momentum->get_state();
+        }
+
+        case OptimizerType::Adam: {
+            const auto* adam =
+                dynamic_cast<const Adam*>(&optimizer);
+
+            if (adam == nullptr) {
+                throw std::logic_error(
+                    "Optimizer type does not match its implementation"
+                );
+            }
+
+            return adam->get_state();
+        }
+        }
+
+        throw std::logic_error("Unsupported optimizer type");
+    }
+
+    void restore_optimizer_state(
+        Optimizer& optimizer,
+        const OptimizerStateSnapshot& snapshot
+    ) const {
+        switch (optimizer.type()) {
+        case OptimizerType::GradientDescent:
+            if (dynamic_cast<GradientDescent*>(&optimizer) == nullptr ||
+                !std::holds_alternative<std::monostate>(snapshot)) {
+                throw std::logic_error(
+                    "Optimizer state does not match optimizer type"
+                );
+            }
+            return;
+
+        case OptimizerType::Momentum: {
+            auto* momentum = dynamic_cast<Momentum*>(&optimizer);
+            const auto* state = std::get_if<MomentumState>(&snapshot);
+
+            if (momentum == nullptr || state == nullptr) {
+                throw std::logic_error(
+                    "Optimizer state does not match optimizer type"
+                );
+            }
+
+            momentum->set_state(*state);
+            return;
+        }
+
+        case OptimizerType::Adam: {
+            auto* adam = dynamic_cast<Adam*>(&optimizer);
+            const auto* state = std::get_if<AdamState>(&snapshot);
+
+            if (adam == nullptr || state == nullptr) {
+                throw std::logic_error(
+                    "Optimizer state does not match optimizer type"
+                );
+            }
+
+            adam->set_state(*state);
+            return;
+        }
+        }
+
+        throw std::logic_error("Unsupported optimizer type");
+    }
     void validate_training_request(
         const Sequential& network,
         const std::vector<Tensor>& inputs,

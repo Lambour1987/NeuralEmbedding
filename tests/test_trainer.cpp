@@ -408,6 +408,70 @@ void assert_network_predictions_equal(
     const std::vector<Tensor>& inputs
 );
 
+void assert_tensor_vectors_equal(
+    const std::vector<Tensor>& actual,
+    const std::vector<Tensor>& expected
+)
+{
+    assert(actual.size() == expected.size());
+
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        assert(actual[i].shape() == expected[i].shape());
+        assert(actual[i].data() == expected[i].data());
+    }
+}
+
+void assert_optimizer_metadata_equal(
+    const OptimizerNetworkMetadata& actual,
+    const OptimizerNetworkMetadata& expected
+)
+{
+    assert(actual.layer_types == expected.layer_types);
+    assert(actual.negative_slopes == expected.negative_slopes);
+}
+
+void assert_momentum_states_equal(
+    const MomentumState& actual,
+    const MomentumState& expected
+)
+{
+    assert(actual.initialized == expected.initialized);
+
+    assert_optimizer_metadata_equal(
+        actual.network_metadata,
+        expected.network_metadata
+    );
+
+    assert_tensor_vectors_equal(
+        actual.weight_velocity,
+        expected.weight_velocity
+    );
+
+    assert_tensor_vectors_equal(
+        actual.bias_velocity,
+        expected.bias_velocity
+    );
+}
+
+void assert_adam_states_equal(
+    const AdamState& actual,
+    const AdamState& expected
+)
+{
+    assert(actual.initialized == expected.initialized);
+    assert(actual.time_step == expected.time_step);
+
+    assert_optimizer_metadata_equal(
+        actual.network_metadata,
+        expected.network_metadata
+    );
+
+    assert_tensor_vectors_equal(actual.weight_m, expected.weight_m);
+    assert_tensor_vectors_equal(actual.weight_v, expected.weight_v);
+    assert_tensor_vectors_equal(actual.bias_m, expected.bias_m);
+    assert_tensor_vectors_equal(actual.bias_v, expected.bias_v);
+}
+
 void test_invalid_dataset_shapes_preserves_parameters()
 {
     Sequential network = create_network();
@@ -527,6 +591,7 @@ void assert_network_predictions_equal(
         }
     }
 }
+
 
 // Ongeldige trainingsdata mag het netwerk niet wijzigen.
 
@@ -693,6 +758,155 @@ void test_early_stopping_restores_best_model()
     std::cout << "Early stopping restore test passed!\n";
 }
 
+void test_early_stopping_restores_momentum_state()
+{
+    const std::vector<Tensor> training_inputs = {
+        Tensor({-2.0f}, {1, 1}),
+        Tensor({-1.0f}, {1, 1}),
+        Tensor({ 0.0f}, {1, 1}),
+        Tensor({ 1.0f}, {1, 1}),
+        Tensor({ 3.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> training_targets = {
+        Tensor({4.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({0.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({9.0f}, {1, 1})
+    };
+
+    Sequential network = create_network();
+    Sequential reference_network = create_network();
+
+    Momentum optimizer(0.01f, 0.9f);
+    Momentum reference_optimizer(0.01f, 0.9f);
+
+    Trainer trainer;
+
+    // Referentie: precies één epoch trainen.
+    trainer.train_mini_batch(
+        reference_network,
+        reference_optimizer,
+        training_inputs,
+        training_targets,
+        1,
+        2
+    );
+
+    const MomentumState expected_state =
+        reference_optimizer.get_state();
+
+    EarlyStoppingConfig config;
+    config.patience = 2;
+    config.min_delta = std::numeric_limits<float>::max();
+
+    const TrainingHistory history =
+        trainer.train_mini_batch_with_early_stopping(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            training_inputs,
+            training_targets,
+            10,
+            2,
+            config
+        );
+
+    assert(history.stopped_early());
+    assert(history.best_epoch().has_value());
+    assert(*history.best_epoch() == 1);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        training_inputs
+    );
+
+    assert_momentum_states_equal(
+        optimizer.get_state(),
+        expected_state
+    );
+
+    std::cout
+        << "Early stopping Momentum state restore test passed!\n";
+}
+
+void test_early_stopping_restores_adam_state()
+{
+    const std::vector<Tensor> training_inputs = {
+        Tensor({-2.0f}, {1, 1}),
+        Tensor({-1.0f}, {1, 1}),
+        Tensor({ 0.0f}, {1, 1}),
+        Tensor({ 1.0f}, {1, 1}),
+        Tensor({ 3.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> training_targets = {
+        Tensor({4.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({0.0f}, {1, 1}),
+        Tensor({1.0f}, {1, 1}),
+        Tensor({9.0f}, {1, 1})
+    };
+
+    Sequential network = create_network();
+    Sequential reference_network = create_network();
+
+    Adam optimizer(0.01f);
+    Adam reference_optimizer(0.01f);
+
+    Trainer trainer;
+
+    // Referentie: precies één epoch trainen.
+    trainer.train_mini_batch(
+        reference_network,
+        reference_optimizer,
+        training_inputs,
+        training_targets,
+        1,
+        2
+    );
+
+    const AdamState expected_state =
+        reference_optimizer.get_state();
+
+    EarlyStoppingConfig config;
+    config.patience = 2;
+    config.min_delta = std::numeric_limits<float>::max();
+
+    const TrainingHistory history =
+        trainer.train_mini_batch_with_early_stopping(
+            network,
+            optimizer,
+            training_inputs,
+            training_targets,
+            training_inputs,
+            training_targets,
+            10,
+            2,
+            config
+        );
+
+    assert(history.stopped_early());
+    assert(history.best_epoch().has_value());
+    assert(*history.best_epoch() == 1);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        training_inputs
+    );
+
+    assert_adam_states_equal(
+        optimizer.get_state(),
+        expected_state
+    );
+
+    std::cout
+        << "Early stopping Adam state restore test passed!\n";
+}
 
 void test_early_stopping_completes_all_epochs()
 {
@@ -986,6 +1200,8 @@ int main()
     test_invalid_online_dataset_shapes_preserves_parameters();
 
     test_early_stopping_restores_best_model();
+    test_early_stopping_restores_momentum_state();
+    test_early_stopping_restores_adam_state();
     test_early_stopping_completes_all_epochs();
     test_early_stopping_invalid_training_data_preserves_parameters();
 
