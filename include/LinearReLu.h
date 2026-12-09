@@ -135,14 +135,33 @@ public:
     void scale_gradients(float factor) {
         linear_.scale_gradients(factor);
     }
+    std::pair<Tensor, Tensor> prepare_parameter_update(
+        float learning_rate
+    ) const {
+        return linear_.prepare_parameter_update(learning_rate);
+    }
 
-    void update_parameters(float learning_rate) {
-        linear_.update_parameters(learning_rate);
+    void apply_parameter_update(
+        Tensor&& new_weights,
+        Tensor&& new_bias
+    ) noexcept {
+        linear_.apply_parameter_update(
+            std::move(new_weights),
+            std::move(new_bias)
+        );
 
         input_cache_.reset();
         linear_output_cache_.reset();
     }
 
+    void update_parameters(float learning_rate) {
+        auto prepared = prepare_parameter_update(learning_rate);
+
+        apply_parameter_update(
+            std::move(prepared.first),
+            std::move(prepared.second)
+        );
+    }
 private:
     Linear linear_;
 

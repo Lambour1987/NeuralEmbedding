@@ -689,6 +689,78 @@ void test_sequential_sigmoid_tanh_integration() {
 }
 
 
+void test_sequential_update_is_transactional() {
+    Sequential network;
+
+    // Eerste laag: 1 -> 1
+    network.add(
+        Linear(
+            Tensor({1.0f}, {1, 1}),
+            Tensor({0.0f}, {1})
+        )
+    );
+
+    // Tweede laag: 1 -> 1
+    // Het kleine gewicht zorgt voor een beheersbare gradient
+    // die terugloopt naar de eerste laag.
+    network.add(
+        Linear(
+            Tensor({1e-20f}, {1, 1}),
+            Tensor({0.0f}, {1})
+        )
+    );
+
+    const Tensor input({1.0f}, {1, 1});
+
+    network.forward(input);
+
+    // Grote, maar eindige output-gradient.
+    const Tensor output_gradients({1e20f}, {1, 1});
+
+    network.backward(output_gradients);
+
+    // Bewaar de oorspronkelijke parameters.
+    const Tensor original_weights_0 = network.weights(0);
+    const Tensor original_bias_0 = network.bias(0);
+    const Tensor original_weights_1 = network.weights(1);
+    const Tensor original_bias_1 = network.bias(1);
+
+    bool exception_thrown = false;
+
+    try {
+        network.update_parameters(1e20f);
+    }
+    catch (const std::exception&) {
+        exception_thrown = true;
+    }
+
+    check(
+        exception_thrown,
+        "Sequential update should reject an overflowing parameter update"
+    );
+
+    // Geen enkele laag mag gedeeltelijk bijgewerkt zijn.
+    check(
+        network.weights(0).data() == original_weights_0.data(),
+        "First layer weights changed after a failed update"
+    );
+
+    check(
+        network.bias(0).data() == original_bias_0.data(),
+        "First layer bias changed after a failed update"
+    );
+
+    check(
+        network.weights(1).data() == original_weights_1.data(),
+        "Second layer weights changed after a failed update"
+    );
+
+    check(
+        network.bias(1).data() == original_bias_1.data(),
+        "Second layer bias changed after a failed update"
+    );
+}
+
 
 int main() {
     // Test 1: bestaande Sequential forward-test
@@ -1194,6 +1266,9 @@ int main() {
     );
 
     test_sequential_sigmoid_tanh_forward();
+
+    test_sequential_update_is_transactional();
+    std::cout << "Sequential transactional update test passed!\n";
 
     test_sequential_mixed_activation_backward();
 

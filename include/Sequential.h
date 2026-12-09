@@ -157,7 +157,7 @@ public:
         }
     }
 
-    void update_parameters(float learning_rate) {
+        void update_parameters(float learning_rate) {
         if (!std::isfinite(learning_rate) ||
             learning_rate <= 0.0f) {
             throw std::invalid_argument(
@@ -165,29 +165,40 @@ public:
             );
         }
 
-        // Controleer eerst of alle lagen gradients hebben.
+        // Fase 1: bereid alle parameterupdates voor.
+        // Er worden nog geen bestaande parameters gewijzigd.
+        std::vector<std::pair<Tensor, Tensor>> prepared_updates;
+        prepared_updates.reserve(layers_.size());
+
         for (const auto& layer : layers_) {
-            std::visit(
-                [](const auto& current_layer) {
-                    current_layer.weight_gradients();
-                    current_layer.bias_gradients();
-                },
-                layer
+            prepared_updates.push_back(
+                std::visit(
+                    [learning_rate](const auto& current_layer) {
+                        return current_layer.prepare_parameter_update(
+                            learning_rate
+                        );
+                    },
+                    layer
+                )
             );
         }
 
+        // Fase 2: alle voorbereidingen zijn geslaagd.
+        // We kunnen nu veilig alle updates toepassen.
         forward_cache_valid_ = false;
 
-        for (auto& layer : layers_) {
+        for (std::size_t i = 0; i < layers_.size(); ++i) {
             std::visit(
-                [learning_rate](auto& current_layer) {
-                    current_layer.update_parameters(learning_rate);
+                [&](auto& current_layer) {
+                    current_layer.apply_parameter_update(
+                        std::move(prepared_updates[i].first),
+                        std::move(prepared_updates[i].second)
+                    );
                 },
-                layer
+                layers_[i]
             );
         }
     }
-
     const Tensor& weight_gradients(
         std::size_t layer_index
     ) const {

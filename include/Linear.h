@@ -130,6 +130,15 @@ public:
 
     const Tensor& bias_gradients() const;
 
+    std::pair<Tensor, Tensor> prepare_parameter_update(
+    float learning_rate
+    ) const;
+
+    void apply_parameter_update(
+        Tensor&& new_weights,
+        Tensor&& new_bias
+    ) noexcept;
+
     void update_parameters(float learning_rate);
 
     void zero_grad();
@@ -346,21 +355,18 @@ inline const Tensor& Linear::bias_gradients() const
     return bias_gradients_.value();
 }
 
-
-inline void Linear::update_parameters(float learning_rate)
+inline std::pair<Tensor, Tensor>
+Linear::prepare_parameter_update(float learning_rate) const
 {
-    // Controleer de learning rate.
     if (!std::isfinite(learning_rate) || learning_rate <= 0.0f) {
         throw std::invalid_argument(
             "Learning rate must be a positive finite number"
         );
     }
 
-    // Haal de berekende gradients op.
     const Tensor& weight_gradient = weight_gradients();
     const Tensor& bias_gradient = bias_gradients();
 
-    // Controleer of de gradientvormen overeenkomen.
     if (weight_gradient.shape() != weights_.shape() ||
         bias_gradient.shape() != bias_.shape()) {
         throw std::logic_error(
@@ -368,7 +374,6 @@ inline void Linear::update_parameters(float learning_rate)
         );
     }
 
-    // Bereken de nieuwe weights.
     std::vector<float> updated_weights = weights_.data();
 
     for (std::size_t i = 0; i < updated_weights.size(); ++i) {
@@ -382,7 +387,6 @@ inline void Linear::update_parameters(float learning_rate)
         }
     }
 
-    // Bereken de nieuwe biases.
     std::vector<float> updated_bias = bias_.data();
 
     for (std::size_t i = 0; i < updated_bias.size(); ++i) {
@@ -396,7 +400,6 @@ inline void Linear::update_parameters(float learning_rate)
         }
     }
 
-    // Bouw de nieuwe Tensor-objecten.
     Tensor new_weights(
         std::move(updated_weights),
         weights_.shape()
@@ -407,7 +410,27 @@ inline void Linear::update_parameters(float learning_rate)
         bias_.shape()
     );
 
-    // Vervang pas nu de bestaande parameters.
+    return {
+        std::move(new_weights),
+        std::move(new_bias)
+    };
+}
+
+inline void Linear::apply_parameter_update(
+    Tensor&& new_weights,
+    Tensor&& new_bias
+) noexcept
+{
     weights_ = std::move(new_weights);
     bias_ = std::move(new_bias);
+}
+
+inline void Linear::update_parameters(float learning_rate)
+{
+    auto prepared = prepare_parameter_update(learning_rate);
+
+    apply_parameter_update(
+        std::move(prepared.first),
+        std::move(prepared.second)
+    );
 }
