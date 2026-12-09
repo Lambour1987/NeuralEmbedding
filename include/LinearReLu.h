@@ -1,6 +1,7 @@
 //28-10-2026
 //24-11-2026 Inhoudt volledig aangepast
 //25-11-2026 weer aangepast
+//8-12-2026 weer aangepast
 
 
 #pragma once
@@ -27,23 +28,25 @@ public:
 
         return relu(linear_output);
     }
+
     const Tensor& linear_output() const {
-    if (!linear_output_cache_.has_value()) {
-        throw std::logic_error(
-            "Forward must be called before accessing linear output"
-        );
+        if (!linear_output_cache_.has_value()) {
+            throw std::logic_error(
+                "Forward must be called before accessing linear output"
+            );
+        }
+
+        return linear_output_cache_.value();
     }
 
-    return linear_output_cache_.value();
-    }
     Tensor activation_output() const {
-    if (!linear_output_cache_.has_value()) {
-        throw std::logic_error(
-            "Forward must be called before accessing activation output"
-        );
-    }
+        if (!linear_output_cache_.has_value()) {
+            throw std::logic_error(
+                "Forward must be called before accessing activation output"
+            );
+        }
 
-    return relu(linear_output_cache_.value());
+        return relu(linear_output_cache_.value());
     }
 
     Tensor backward(
@@ -93,19 +96,36 @@ public:
     const Tensor& bias_gradients() const {
         return linear_.bias_gradients();
     }
+
     const Tensor& weights() const {
-    return linear_.weights();
+        return linear_.weights();
     }
 
     const Tensor& bias() const {
         return linear_.bias();
     }
 
-    void set_parameters(const Tensor& new_weights, const Tensor& new_bias) {
-    linear_.set_parameters(new_weights, new_bias);
+    void set_parameters(
+        const Tensor& new_weights,
+        const Tensor& new_bias
+    ) {
+        linear_.set_parameters(new_weights, new_bias);
 
-    input_cache_.reset();
-    linear_output_cache_.reset();
+        input_cache_.reset();
+        linear_output_cache_.reset();
+    }
+
+    void set_parameters(
+        Tensor&& new_weights,
+        Tensor&& new_bias
+    ) {
+        linear_.set_parameters(
+            std::move(new_weights),
+            std::move(new_bias)
+        );
+
+        input_cache_.reset();
+        linear_output_cache_.reset();
     }
 
     void zero_grad() {
@@ -117,11 +137,11 @@ public:
     }
 
     void update_parameters(float learning_rate) {
-    linear_.update_parameters(learning_rate);
+        linear_.update_parameters(learning_rate);
 
-    input_cache_.reset();
-    linear_output_cache_.reset();
-}
+        input_cache_.reset();
+        linear_output_cache_.reset();
+    }
 
 private:
     Linear linear_;

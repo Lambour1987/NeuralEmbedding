@@ -137,6 +137,19 @@ public:
     return negative_slope_;
 }
 
+void set_parameters(
+    Tensor&& new_weights,
+    Tensor&& new_bias
+) {
+    linear_.set_parameters(
+        std::move(new_weights),
+        std::move(new_bias)
+    );
+
+    input_cache_.reset();
+    linear_output_cache_.reset();
+}
+
 private:
     Linear linear_;
     float negative_slope_;

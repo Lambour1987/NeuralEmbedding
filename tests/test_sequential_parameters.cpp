@@ -117,6 +117,26 @@ void test_valid_parameter_restoration() {
     );
 }
 
+void test_all_layer_parameters_are_replaced() {
+    Sequential network = create_test_network();
+    const auto parameters = create_test_parameters();
+
+    network.set_parameters(parameters);
+
+    for (std::size_t i = 0; i < parameters.size(); ++i) {
+        check(
+            network.weights(i).data() == parameters[i].weights.data(),
+            "Layer weights were not replaced correctly"
+        );
+
+        check(
+            network.bias(i).data() == parameters[i].bias.data(),
+            "Layer bias was not replaced correctly"
+        );
+    }
+}
+
+
 void test_wrong_layer_count() {
     Sequential network = create_test_network();
     auto parameters = create_test_parameters();
@@ -195,12 +215,18 @@ void test_wrong_negative_slope() {
     );
 }
 
+
 void test_failed_validation_does_not_change_network() {
     Sequential network = create_test_network();
 
+    // Bewaar de oorspronkelijke gewichten en biases.
     const auto original_weights_0 = network.weights(0).data();
     const auto original_weights_1 = network.weights(1).data();
     const auto original_weights_2 = network.weights(2).data();
+
+    const auto original_bias_0 = network.bias(0).data();
+    const auto original_bias_1 = network.bias(1).data();
+    const auto original_bias_2 = network.bias(2).data();
 
     auto parameters = create_test_parameters();
 
@@ -213,19 +239,35 @@ void test_failed_validation_does_not_change_network() {
         "Invalid parameters should be rejected"
     );
 
+    // Controleer dat geen enkele laag gewijzigd is.
     check(
         network.weights(0).data() == original_weights_0,
-        "First layer changed after failed validation"
+        "First layer weights changed after failed validation"
     );
 
     check(
         network.weights(1).data() == original_weights_1,
-        "Second layer changed after failed validation"
+        "Second layer weights changed after failed validation"
     );
 
     check(
         network.weights(2).data() == original_weights_2,
-        "Third layer changed after failed validation"
+        "Third layer weights changed after failed validation"
+    );
+
+    check(
+        network.bias(0).data() == original_bias_0,
+        "First layer bias changed after failed validation"
+    );
+
+    check(
+        network.bias(1).data() == original_bias_1,
+        "Second layer bias changed after failed validation"
+    );
+
+    check(
+        network.bias(2).data() == original_bias_2,
+        "Third layer bias changed after failed validation"
     );
 }
 
@@ -310,6 +352,7 @@ void test_failed_forward_invalidates_cache()
 int main() {
     try {
         test_valid_parameter_restoration();
+        test_all_layer_parameters_are_replaced();
         test_wrong_layer_count();
         test_wrong_layer_type();
         test_wrong_tensor_shape();

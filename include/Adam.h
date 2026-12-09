@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include <type_traits>
 
 class Adam : public Optimizer {
 public:
@@ -196,72 +197,91 @@ public:
                 updated_weights.push_back(parameter);
             }
 
-
             // Update biases.
             for (std::size_t j = 0; j < bias.size(); ++j) {
-                const float gradient =
-                    bias_gradients.data()[j];
+                const double gradient =
+                    static_cast<double>(bias_gradients.data()[j]);
 
-                const float previous_m =
-                    initialized_ ? bias_m_[i].data()[j] : 0.0f;
+                const double previous_m =
+                    initialized_
+                        ? static_cast<double>(bias_m_[i].data()[j])
+                        : 0.0;
 
-                const float previous_v =
-                    initialized_ ? bias_v_[i].data()[j] : 0.0f;
+                const double previous_v =
+                    initialized_
+                        ? static_cast<double>(bias_v_[i].data()[j])
+                        : 0.0;
 
-                const float m =
-                    beta1_ * previous_m +
-                    (1.0f - beta1_) * gradient;
+                const double m =
+                    static_cast<double>(beta1_) * previous_m +
+                    (1.0 - static_cast<double>(beta1_)) * gradient;
 
-                const float v =
-                    beta2_ * previous_v +
-                    (1.0f - beta2_) * gradient * gradient;
+                const double v =
+                    static_cast<double>(beta2_) * previous_v +
+                    (1.0 - static_cast<double>(beta2_)) *
+                        gradient * gradient;
 
-                const double corrected_m =
-                    static_cast<double>(m) / correction1;
+                const double corrected_m = m / correction1;
+                const double corrected_v = v / correction2;
 
-                const double corrected_v =
-                    static_cast<double>(v) / correction2;
+                if (!std::isfinite(m) ||
+                    !std::isfinite(v) ||
+                    !std::isfinite(corrected_m) ||
+                    !std::isfinite(corrected_v) ||
+                    corrected_v < 0.0) {
+                    throw std::overflow_error(
+                        "Adam produced an invalid bias moment"
+                    );
+                }
 
                 const double update =
                     static_cast<double>(learning_rate_) *
                     corrected_m /
-                    (std::sqrt(corrected_v) + epsilon_);
+                    (std::sqrt(corrected_v) +
+                        static_cast<double>(epsilon_));
 
+                const double updated_parameter =
+                    static_cast<double>(bias.data()[j]) - update;
+
+                const float stored_m = static_cast<float>(m);
+                const float stored_v = static_cast<float>(v);
                 const float parameter =
-                    static_cast<float>(
-                        static_cast<double>(bias.data()[j]) -
-                        update
-                    );
+                    static_cast<float>(updated_parameter);
 
-                if (!std::isfinite(m) ||
-                    !std::isfinite(v) ||
+                if (!std::isfinite(update) ||
+                    !std::isfinite(updated_parameter) ||
+                    !std::isfinite(stored_m) ||
+                    !std::isfinite(stored_v) ||
                     !std::isfinite(parameter)) {
                     throw std::overflow_error(
                         "Adam produced a non-finite bias"
                     );
                 }
 
-                bias_m.push_back(m);
-                bias_v.push_back(v);
+                bias_m.push_back(stored_m);
+                bias_v.push_back(stored_v);
                 updated_bias.push_back(parameter);
             }
 
             next_weight_m.emplace_back(
-                std::move(weight_m), weights.shape()
+                std::move(weight_m),
+                weights.shape()
             );
 
             next_weight_v.emplace_back(
-                std::move(weight_v), weights.shape()
+                std::move(weight_v),
+                weights.shape()
             );
 
             next_bias_m.emplace_back(
-                std::move(bias_m), bias.shape()
+                std::move(bias_m),
+                bias.shape()
             );
 
             next_bias_v.emplace_back(
-                std::move(bias_v), bias.shape()
+                std::move(bias_v),
+                bias.shape()
             );
-
             next_parameters.push_back({
                 network.layer_type(i),
                 Tensor(std::move(updated_weights), weights.shape()),
@@ -277,10 +297,8 @@ public:
             }
         }
 
-        // Pas eerst het netwerk aan.
         network.set_parameters(next_parameters);
 
-        // Bewaar daarna de nieuwe Adam-toestand.
         weight_m_ = std::move(next_weight_m);
         weight_v_ = std::move(next_weight_v);
         bias_m_ = std::move(next_bias_m);
@@ -291,10 +309,15 @@ public:
         if (!initialized_) {
             layer_types_ = std::move(next_layer_types);
             negative_slopes_ = std::move(next_negative_slopes);
-            initialized_ = true;
         }
+
+        initialized_ = true;
     }
 
+    static_assert(
+    std::is_nothrow_move_assignable_v<std::vector<Tensor>>,
+    "Adam moment vectors must be nothrow move assignable"
+);
 
     float learning_rate() const override {
         return learning_rate_;
@@ -404,7 +427,23 @@ AdamState get_state() const {
     void set_weight_decay(float weight_decay) {
         validate_weight_decay(weight_decay);
         weight_decay_ = weight_decay;
-    }   
+    }
+
+    static void validate_second_moment_tensor(const Tensor& tensor) {
+    for (float value : tensor.data()) {
+        if (!std::isfinite(value) || value < 0.0f) {
+            throw std::invalid_argument(
+                "Adam state contains an invalid second moment"
+            );
+        }
+    }
+
+}
+
+
+    OptimizerType type() const override {
+    return OptimizerType::Adam;
+}
 
 private:
     float learning_rate_;
@@ -486,64 +525,71 @@ private:
         }
     }
 
-
     static void validate_state(const AdamState& state) {
-        const auto& metadata = state.network_metadata;
+    const auto& metadata = state.network_metadata;
 
-        if (!state.initialized) {
-            if (!metadata.layer_types.empty() ||
-                !metadata.negative_slopes.empty() ||
-                state.time_step != 0 ||
-                !state.weight_m.empty() ||
-                !state.weight_v.empty() ||
-                !state.bias_m.empty() ||
-                !state.bias_v.empty()) {
-                throw std::invalid_argument(
-                    "Uninitialized Adam state contains data"
-                );
-            }
-
-            return;
-        }
-
-        const std::size_t layer_count =
-            metadata.layer_types.size();
-
-        if (layer_count == 0 ||
-            metadata.negative_slopes.size() != layer_count ||
-            state.weight_m.size() != layer_count ||
-            state.weight_v.size() != layer_count ||
-            state.bias_m.size() != layer_count ||
-            state.bias_v.size() != layer_count ||
-            state.time_step == 0) {
+    if (!state.initialized) {
+        if (!metadata.layer_types.empty() ||
+            !metadata.negative_slopes.empty() ||
+            state.time_step != 0 ||
+            !state.weight_m.empty() ||
+            !state.weight_v.empty() ||
+            !state.bias_m.empty() ||
+            !state.bias_v.empty()) {
             throw std::invalid_argument(
-                "Adam state contains inconsistent layer counts"
+                "Uninitialized Adam state contains data"
             );
         }
 
-        for (std::size_t i = 0; i < layer_count; ++i) {
-            const auto layer_type =
-                static_cast<std::uint8_t>(metadata.layer_types[i]);
+        return;
+    }
 
-            if (layer_type >
-                static_cast<std::uint8_t>(LayerType::Tanh)) {
-                throw std::invalid_argument(
-                    "Adam state contains an invalid layer type"
-                );
-            }
+    const std::size_t layer_count =
+        metadata.layer_types.size();
 
-            if (!std::isfinite(metadata.negative_slopes[i])) {
-                throw std::invalid_argument(
-                    "Adam state contains a non-finite negative slope"
-                );
-            }
+    if (layer_count == 0 ||
+        metadata.negative_slopes.size() != layer_count ||
+        state.weight_m.size() != layer_count ||
+        state.weight_v.size() != layer_count ||
+        state.bias_m.size() != layer_count ||
+        state.bias_v.size() != layer_count ||
+        state.time_step == 0) {
+        throw std::invalid_argument(
+            "Adam state contains inconsistent layer counts"
+        );
+    }
 
-            validate_moment_tensor(state.weight_m[i]);
-            validate_moment_tensor(state.weight_v[i]);
-            validate_moment_tensor(state.bias_m[i]);
-            validate_moment_tensor(state.bias_v[i]);
+    for (std::size_t i = 0; i < layer_count; ++i) {
+        const auto layer_type =
+            static_cast<std::uint8_t>(metadata.layer_types[i]);
+
+        if (layer_type >
+            static_cast<std::uint8_t>(LayerType::Tanh)) {
+            throw std::invalid_argument(
+                "Adam state contains an invalid layer type"
+            );
+        }
+
+        if (!std::isfinite(metadata.negative_slopes[i])) {
+            throw std::invalid_argument(
+                "Adam state contains a non-finite negative slope"
+            );
+        }
+
+        validate_moment_tensor(state.weight_m[i]);
+        validate_second_moment_tensor(state.weight_v[i]);
+
+        validate_moment_tensor(state.bias_m[i]);
+        validate_second_moment_tensor(state.bias_v[i]);
+
+        if (state.weight_m[i].shape() != state.weight_v[i].shape() ||
+            state.bias_m[i].shape() != state.bias_v[i].shape()) {
+            throw std::invalid_argument(
+                "Adam state contains mismatched moment tensor shapes"
+            );
         }
     }
+}
 
     static void validate_moment_tensor(const Tensor& tensor) {
         for (float value : tensor.data()) {
@@ -554,5 +600,4 @@ private:
             }
         }
     }
-
 };

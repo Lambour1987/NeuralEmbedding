@@ -387,80 +387,104 @@ public:
         );
     }
 
-    void set_parameters(
-        const std::vector<LayerParameters>& parameters
-    ) {
-        // Controleer eerst het aantal lagen.
-        if (parameters.size() != layers_.size()) {
+void set_parameters(
+    const std::vector<LayerParameters>& parameters
+) {
+    // Controleer eerst het aantal lagen.
+    if (parameters.size() != layers_.size()) {
+        throw std::invalid_argument(
+            "Checkpoint has an incorrect number of layers"
+        );
+    }
+
+    // Fase 1: valideer alle lagen voordat we iets wijzigen.
+    for (std::size_t i = 0; i < parameters.size(); ++i) {
+        const LayerParameters& current = parameters[i];
+
+        if (current.type != layer_type(i)) {
             throw std::invalid_argument(
-                "Checkpoint has an incorrect number of layers"
+                "Checkpoint layer type does not match network"
             );
         }
 
-        // Fase 1: valideer alle lagen voordat we iets wijzigen.
-        for (std::size_t i = 0; i < parameters.size(); ++i) {
-            const LayerParameters& current = parameters[i];
-
-            if (current.type != layer_type(i)) {
-                throw std::invalid_argument(
-                    "Checkpoint layer type does not match network"
-                );
-            }
-
-            if (current.weights.shape() != weights(i).shape()) {
-                throw std::invalid_argument(
-                    "Checkpoint weights have incorrect shape"
-                );
-            }
-
-            if (current.bias.shape() != bias(i).shape()) {
-                throw std::invalid_argument(
-                    "Checkpoint bias has incorrect shape"
-                );
-            }
-
-            for (float value : current.weights.data()) {
-                if (!std::isfinite(value)) {
-                    throw std::invalid_argument(
-                        "Checkpoint weights contain non-finite values"
-                    );
-                }
-            }
-
-            for (float value : current.bias.data()) {
-                if (!std::isfinite(value)) {
-                    throw std::invalid_argument(
-                        "Checkpoint biases contain non-finite values"
-                    );
-                }
-            }
-
-            if (current.type == LayerType::LeakyReLU) {
-                if (!std::isfinite(current.negative_slope) ||
-                    current.negative_slope < 0.0f ||
-                    current.negative_slope != negative_slope(i)) {
-                    throw std::invalid_argument(
-                        "Checkpoint negative slope does not match network"
-                    );
-                }
-            }
-        }
-
-        // Fase 2: alle controles zijn geslaagd.
-        // Nu mogen de parameters daadwerkelijk worden vervangen.
-        forward_cache_valid_ = false;
-
-        for (std::size_t i = 0; i < parameters.size(); ++i) {
-            std::visit(
-                [&parameters, i](auto& current_layer) {
-                    current_layer.set_parameters(
-                        parameters[i].weights,
-                        parameters[i].bias
-                    );
-                },
-                layers_[i]
+        if (current.weights.shape() != weights(i).shape()) {
+            throw std::invalid_argument(
+                "Checkpoint weights have incorrect shape"
             );
         }
+
+        if (current.bias.shape() != bias(i).shape()) {
+            throw std::invalid_argument(
+                "Checkpoint bias has incorrect shape"
+            );
+        }
+
+        for (float value : current.weights.data()) {
+            if (!std::isfinite(value)) {
+                throw std::invalid_argument(
+                    "Checkpoint weights contain non-finite values"
+                );
+            }
+        }
+
+        for (float value : current.bias.data()) {
+            if (!std::isfinite(value)) {
+                throw std::invalid_argument(
+                    "Checkpoint biases contain non-finite values"
+                );
+            }
+        }
+
+        if (current.type == LayerType::LeakyReLU) {
+            if (!std::isfinite(current.negative_slope) ||
+                current.negative_slope < 0.0f ||
+                current.negative_slope != negative_slope(i)) {
+                throw std::invalid_argument(
+                    "Checkpoint negative slope does not match network"
+                );
+            }
+        }
+    }
+
+    // Fase 2: bereid alle tensor-kopieën voor.
+    // Als een kopie mislukt, is het netwerk nog onaangeraakt.
+    std::vector<std::pair<Tensor, Tensor>> prepared;
+    prepared.reserve(parameters.size());
+
+    for (const LayerParameters& current : parameters) {
+        prepared.emplace_back(
+            current.weights,
+            current.bias
+        );
+    }
+
+    // Fase 3: vervang de parameters met de voorbereide tensors.
+    forward_cache_valid_ = false;
+
+    for (std::size_t i = 0; i < prepared.size(); ++i) {
+        std::visit(
+            [&prepared, i](auto& current_layer) {
+                current_layer.set_parameters(
+                    std::move(prepared[i].first),
+                    std::move(prepared[i].second)
+                );
+            },
+            layers_[i]
+        );
+    }
+}
+
+
+
+    void swap(Sequential& other) noexcept
+    {
+        layers_.swap(other.layers_);
+        input_cache_.swap(other.input_cache_);
+
+        const bool current_cache_valid = forward_cache_valid_;
+
+        forward_cache_valid_ = other.forward_cache_valid_;
+        other.forward_cache_valid_ = current_cache_valid;
     }
 
 private:

@@ -489,7 +489,9 @@ void test_overflow_does_not_modify_state() {
     const float extreme_gradient =
         std::numeric_limits<float>::max();
 
-    Tensor input({1.0f}, {1, 1});
+    // Nulinput: de weight gradient wordt nul,
+    // terwijl de bias gradient extreem groot blijft.
+    Tensor input({0.0f}, {1, 1});
 
     network.forward(input);
 
@@ -565,6 +567,110 @@ void test_invalid_state() {
 }
 
 
+AdamState create_initialized_adam_state() {
+    Sequential network = create_network();
+    Adam adam(0.1f);
+
+    Tensor input({2.0f}, {1, 1});
+    Tensor target({0.0f}, {1, 1});
+
+    Tensor prediction = network.forward(input);
+    Tensor gradients =
+        mean_squared_error_backward(prediction, target);
+
+    network.backward(gradients);
+    adam.step(network);
+
+    return adam.get_state();
+}
+
+void test_negative_second_moments() {
+    AdamState state = create_initialized_adam_state();
+    Adam adam;
+
+    // Negatief tweede gewichtsmoment.
+    AdamState invalid_weight_state = state;
+    invalid_weight_state.weight_v[0] =
+        Tensor({-0.5f}, {1, 1});
+
+    bool rejected = false;
+
+    try {
+        adam.set_state(invalid_weight_state);
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Adam must reject negative weight second moments"
+    );
+
+    // Negatief tweede biasmoment.
+    AdamState invalid_bias_state = state;
+    invalid_bias_state.bias_v[0] =
+        Tensor({-0.5f}, {1});
+
+    rejected = false;
+
+    try {
+        adam.set_state(invalid_bias_state);
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Adam must reject negative bias second moments"
+    );
+}
+
+void test_mismatched_moment_shapes() {
+    AdamState state = create_initialized_adam_state();
+    Adam adam;
+
+    // Weight m heeft shape {1, 1}; weight v krijgt {1, 2}.
+    AdamState invalid_weight_state = state;
+    invalid_weight_state.weight_v[0] =
+        Tensor({0.0f, 0.0f}, {1, 2});
+
+    bool rejected = false;
+
+    try {
+        adam.set_state(invalid_weight_state);
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Adam must reject mismatched weight moment shapes"
+    );
+
+    // Bias m heeft shape {1}; bias v krijgt {2}.
+    AdamState invalid_bias_state = state;
+    invalid_bias_state.bias_v[0] =
+        Tensor({0.0f, 0.0f}, {2});
+
+    rejected = false;
+
+    try {
+        adam.set_state(invalid_bias_state);
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Adam must reject mismatched bias moment shapes"
+    );
+}
+
+
 } // namespace
 
 int main() {
@@ -581,6 +687,8 @@ int main() {
         test_set_state();
         test_overflow_does_not_modify_state();
         test_invalid_state();
+        test_negative_second_moments();
+        test_mismatched_moment_shapes();
 
         std::cout << "All Adam tests passed!\n";
         return 0;

@@ -156,6 +156,10 @@ public:
         l1_lambda_ = l1_lambda;
     }
 
+    OptimizerType type() const override {
+    return OptimizerType::GradientDescent;
+}
+
 private:
     float learning_rate_;
     float l2_lambda_;

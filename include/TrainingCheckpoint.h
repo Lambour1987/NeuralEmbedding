@@ -1,8 +1,12 @@
 //30-11-2026
+//8-12-2026
+
+
+//30-11-2026
 
 #pragma once
 
-#include "GradientDescent.h"
+#include "Optimizer.h"
 #include "Sequential.h"
 #include "TrainingHistory.h"
 
@@ -23,25 +27,25 @@ struct TrainingState {
 
 class TrainingCheckpoint {
 public:
-    // Bestaande API: checkpoint zonder expliciete loss-geschiedenis.
+    // Checkpoint zonder expliciete loss-geschiedenis.
     void save(
         const Sequential& network,
-        const GradientDescent& optimizer,
+        const Optimizer& optimizer,
         const TrainingState& state,
         const std::string& filename
     ) const;
 
     void load(
         Sequential& network,
-        GradientDescent& optimizer,
+        Optimizer& optimizer,
         TrainingState& state,
         const std::string& filename
     ) const;
 
-    // Nieuwe API: checkpoint inclusief loss-geschiedenis.
+    // Checkpoint inclusief loss-geschiedenis.
     void save(
         const Sequential& network,
-        const GradientDescent& optimizer,
+        const Optimizer& optimizer,
         const TrainingState& state,
         const TrainingHistory& history,
         const std::string& filename
@@ -49,7 +53,7 @@ public:
 
     void load(
         Sequential& network,
-        GradientDescent& optimizer,
+        Optimizer& optimizer,
         TrainingState& state,
         TrainingHistory& history,
         const std::string& filename

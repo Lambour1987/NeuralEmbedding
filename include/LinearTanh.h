@@ -133,6 +133,20 @@ public:
     return linear_output_cache_.value();
 }
 
+void set_parameters(
+    Tensor&& new_weights,
+    Tensor&& new_bias
+) {
+    linear_.set_parameters(
+        std::move(new_weights),
+        std::move(new_bias)
+    );
+
+    input_cache_.reset();
+    linear_output_cache_.reset();
+    activation_output_cache_.reset();
+}
+
 private:
     Linear linear_;
 

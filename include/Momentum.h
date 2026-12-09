@@ -6,6 +6,7 @@
 #include "Optimizer.h"
 #include "OptimizerState.h"
 
+#include <cstdint>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -239,6 +240,10 @@ public:
         negative_slopes_.clear();
         initialized_ = false;
     }
+
+    OptimizerType type() const override {
+    return OptimizerType::Momentum;
+}
 
 private:
     float learning_rate_;

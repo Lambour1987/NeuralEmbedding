@@ -13,6 +13,7 @@
 #include <optional>
 #include <utility>
 #include <cmath>
+#include <type_traits>
 
 class Linear {
 public:
@@ -84,7 +85,65 @@ public:
         return bias_;
     }
     //27-11-2026:
-    void set_parameters(const Tensor& new_weights,const Tensor& new_bias) {
+    //8-12-2026
+
+    // Strong exception-safe parameter replacement.
+    void set_parameters(
+        const Tensor& new_weights,
+        const Tensor& new_bias
+    ) {
+        validate_parameters(new_weights, new_bias);
+
+        // Prepare both copies before modifying current parameters.
+        Tensor next_weights = new_weights;
+        Tensor next_bias = new_bias;
+
+        set_parameters(
+            std::move(next_weights),
+            std::move(next_bias)
+        );
+    }
+
+    void set_parameters(
+        Tensor&& new_weights,
+        Tensor&& new_bias
+    ) {
+        validate_parameters(new_weights, new_bias);
+
+        weights_ = std::move(new_weights);
+        bias_ = std::move(new_bias);
+
+        weight_gradients_.reset();
+        bias_gradients_.reset();
+    }
+
+
+    //24-11-2026: Uitbreiding Backward
+    //25-11-2026: Weer uitbreiding
+    Tensor backward(
+    const Tensor& input,
+    const Tensor& output_gradients,
+    bool accumulate = false
+    );
+
+    const Tensor& weight_gradients() const;
+
+    const Tensor& bias_gradients() const;
+
+    void update_parameters(float learning_rate);
+
+    void zero_grad();
+
+    void scale_gradients(float factor);
+
+    static_assert(std::is_nothrow_move_assignable_v<Tensor>,
+    "Tensor must be nothrow move assignable");
+
+private:
+    void validate_parameters(
+        const Tensor& new_weights,
+        const Tensor& new_bias
+    ) const {
         if (new_weights.shape() != weights_.shape()) {
             throw std::invalid_argument(
                 "New weights have incorrect shape"
@@ -112,33 +171,7 @@ public:
                 );
             }
         }
-
-        weights_ = new_weights;
-        bias_ = new_bias;
-
-        weight_gradients_.reset();
-        bias_gradients_.reset();
     }
-
-    //24-11-2026: Uitbreiding Backward
-    //25-11-2026: Weer uitbreiding
-    Tensor backward(
-    const Tensor& input,
-    const Tensor& output_gradients,
-    bool accumulate = false
-    );
-
-    const Tensor& weight_gradients() const;
-
-    const Tensor& bias_gradients() const;
-
-    void update_parameters(float learning_rate);
-
-    void zero_grad();
-
-    void scale_gradients(float factor);
-
-private:
     Tensor weights_;
     Tensor bias_;
 
@@ -146,6 +179,9 @@ private:
     std::optional<Tensor> weight_gradients_;
     std::optional<Tensor> bias_gradients_;
 };
+
+
+
 
 //24-11-26: onderstaande hier toevoegen? buiten de class
 
