@@ -7,6 +7,22 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Neural Network Engine library
+add_library(neural_engine STATIC
+    src/ModelSerializer.cpp
+    src/TrainingCheckpoint.cpp
+)
+
+target_include_directories(neural_engine
+    PUBLIC
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+target_compile_features(neural_engine
+    PUBLIC
+    cxx_std_20
+)
+
 # Demo executable
 add_executable(NeuralEmbedding
     src/main.cpp
@@ -270,11 +286,11 @@ add_executable(
     src/demo/TrainingResumeDemo.cpp
     src/demo/TrainingExecutionDemo.cpp
     src/demo/LinearRegressionDemo.cpp
-    src/ModelSerializer.cpp
     src/demo/DemoSetup.cpp
     src/demo/DemoDataset.cpp
-    src/TrainingCheckpoint.cpp
 )
+
+target_link_libraries(training_demo PRIVATE neural_engine)
 
 target_include_directories(
     training_demo PRIVATE
@@ -347,15 +363,19 @@ endif()
 add_executable(
     test_model_serializer
     tests/test_model_serializer.cpp
-    src/ModelSerializer.cpp
 )
+
+target_link_libraries(test_model_serializer PRIVATE neural_engine)
+
+
+
 # Training Checkpoint tests
 add_executable(
     test_training_checkpoint
     tests/test_training_checkpoint.cpp
-    src/TrainingCheckpoint.cpp
-    src/ModelSerializer.cpp
 )
+
+target_link_libraries(test_training_checkpoint PRIVATE neural_engine)
 
 target_include_directories(
     test_training_checkpoint
