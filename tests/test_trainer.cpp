@@ -1167,6 +1167,176 @@ void test_invalid_online_dataset_shapes_preserves_parameters()
         << "Invalid online dataset shapes preservation test passed!\n";
 }
 
+void test_network_input_size_validation()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    // Het netwerk verwacht 1 inputfeature, maar krijgt er 2.
+    const std::vector<Tensor> inputs = {
+        Tensor({1.0f, 2.0f}, {1, 2}),
+        Tensor({2.0f, 3.0f}, {1, 2})
+    };
+
+    const std::vector<Tensor> targets = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({4.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.01f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch(
+            network, optimizer, inputs, targets, 2, 1
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        {Tensor({1.0f}, {1, 1})}
+    );
+
+    std::cout << "Network input size validation test passed!\n";
+}
+
+
+void test_network_output_size_validation()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    const std::vector<Tensor> inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    // Het netwerk produceert 1 outputwaarde, maar krijgt 2 targets.
+    const std::vector<Tensor> targets = {
+        Tensor({1.0f, 2.0f}, {1, 2}),
+        Tensor({4.0f, 5.0f}, {1, 2})
+    };
+
+    GradientDescent optimizer(0.01f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch(
+            network, optimizer, inputs, targets, 2, 1
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        {Tensor({1.0f}, {1, 1})}
+    );
+
+    std::cout << "Network output size validation test passed!\n";
+}
+
+
+void test_non_finite_later_input_preserves_parameters()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    const float nan_value =
+        std::numeric_limits<float>::quiet_NaN();
+
+    const std::vector<Tensor> inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({nan_value}, {1, 1})
+    };
+
+    const std::vector<Tensor> targets = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.01f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch(
+            network, optimizer, inputs, targets, 2, 1
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        {Tensor({1.0f}, {1, 1})}
+    );
+
+    std::cout << "Non-finite later input validation test passed!\n";
+}
+
+
+void test_non_finite_later_target_preserves_parameters()
+{
+    Sequential network = create_network();
+    Sequential reference_network = network;
+
+    const float infinity =
+        std::numeric_limits<float>::infinity();
+
+    const std::vector<Tensor> inputs = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({2.0f}, {1, 1})
+    };
+
+    const std::vector<Tensor> targets = {
+        Tensor({1.0f}, {1, 1}),
+        Tensor({infinity}, {1, 1})
+    };
+
+    GradientDescent optimizer(0.01f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_mini_batch(
+            network, optimizer, inputs, targets, 2, 1
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        {Tensor({1.0f}, {1, 1})}
+    );
+
+    std::cout << "Non-finite later target validation test passed!\n";
+}
 
 int main()
 {
@@ -1198,6 +1368,10 @@ int main()
     test_mismatched_dataset_shapes();
     test_zero_batch_size_preserves_parameters();
     test_invalid_online_dataset_shapes_preserves_parameters();
+    test_network_input_size_validation();
+    test_network_output_size_validation();
+    test_non_finite_later_input_preserves_parameters();
+    test_non_finite_later_target_preserves_parameters();
 
     test_early_stopping_restores_best_model();
     test_early_stopping_restores_momentum_state();

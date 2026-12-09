@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include <vector>
 #include <variant>
+#include <cmath>
 
 using EpochCallback = std::function<void(
     std::size_t,
@@ -44,11 +45,7 @@ public:
         const Tensor& input,
         const Tensor& target
     ) const {
-        if (network.size() == 0) {
-            throw std::logic_error(
-                "Cannot train an empty network"
-            );
-        }
+        validate_example_shapes(network, input, target);
 
         Tensor predictions = network.forward(input);
 
@@ -83,7 +80,7 @@ std::vector<float> train(
         start_epoch
     );
 
-    validate_dataset_shapes(inputs, targets);
+    validate_dataset_shapes(network, inputs, targets);
 
     std::vector<float> loss_history;
     loss_history.reserve(epochs);
@@ -141,7 +138,7 @@ std::vector<float> train_mini_batch(
 
     validate_batch_size(batch_size);
 
-    validate_dataset_shapes(inputs, targets);
+    validate_dataset_shapes(network, inputs, targets);
 
     std::vector<float> loss_history;
     loss_history.reserve(epochs);
@@ -249,12 +246,13 @@ TrainingHistory train_mini_batch_with_validation(
     validate_batch_size(batch_size);
 
     validate_dataset_shapes(
+        network,
         training_inputs,
         training_targets
     );
 
-    // Controleer de validatiedata voordat training begint.
     validate_dataset_shapes(
+        network,
         validation_inputs,
         validation_targets
     );
@@ -336,11 +334,13 @@ TrainingHistory train_mini_batch_with_early_stopping(
     validate_batch_size(batch_size);
 
     validate_dataset_shapes(
+        network,
         training_inputs,
         training_targets
     );
 
-    validate_dataset_shapes(
+validate_dataset_shapes(
+        network,
         validation_inputs,
         validation_targets
     );
@@ -487,6 +487,8 @@ TrainingHistory train_mini_batch_with_early_stopping(
         const Tensor& target
     ) const {
         validate_classification_network(network);
+        validate_example_shapes(network, input, target);
+        validate_classification_target(target);
 
         // 1. Forward pass: bereken logits.
         Tensor logits = network.forward(input);
@@ -539,7 +541,11 @@ std::vector<float> train_classification_mini_batch(
 
     validate_batch_size(batch_size);
 
-    validate_dataset_shapes(inputs, targets);
+    validate_classification_dataset(
+        network,
+        inputs,
+        targets
+    );
 
     std::vector<float> loss_history;
     loss_history.reserve(epochs);
@@ -763,42 +769,137 @@ private:
         }
     }
 
-    void validate_dataset_shapes(
+void validate_example_shapes(
+    const Sequential& network,
+    const Tensor& input,
+    const Tensor& target
+) const {
+    if (network.size() == 0) {
+        throw std::logic_error(
+            "Cannot validate data for an empty network"
+        );
+    }
+
+    const auto& input_weight_shape =
+        network.weights(0).shape();
+
+    const auto& output_weight_shape =
+        network.weights(network.size() - 1).shape();
+
+    if (input_weight_shape.size() != 2 ||
+        output_weight_shape.size() != 2) {
+        throw std::logic_error(
+            "Network contains invalid weight dimensions"
+        );
+    }
+
+    const std::size_t expected_input_features =
+        input_weight_shape[0];
+
+    const std::size_t expected_output_features =
+        output_weight_shape[1];
+
+    if (input.shape().size() != 2 ||
+        input.shape()[0] != 1 ||
+        input.shape()[1] != expected_input_features) {
+        throw std::invalid_argument(
+            "Input shape does not match network input dimensions"
+        );
+    }
+
+    if (target.shape().size() != 2 ||
+        target.shape()[0] != 1 ||
+        target.shape()[1] != expected_output_features) {
+        throw std::invalid_argument(
+            "Target shape does not match network output dimensions"
+        );
+    }
+
+    for (float value : input.data()) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(
+                "Input contains a non-finite value"
+            );
+        }
+    }
+
+    for (float value : target.data()) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(
+                "Target contains a non-finite value"
+            );
+        }
+    }
+}
+void validate_dataset_shapes(
+    const Sequential& network,
+    const std::vector<Tensor>& inputs,
+    const std::vector<Tensor>& targets
+) const {
+    if (inputs.empty() || targets.empty()) {
+        throw std::invalid_argument(
+            "Dataset cannot be empty"
+        );
+    }
+
+    if (inputs.size() != targets.size()) {
+        throw std::invalid_argument(
+            "Inputs and targets must have the same size"
+        );
+    }
+
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        validate_example_shapes(
+            network,
+            inputs[i],
+            targets[i]
+        );
+    }
+}
+
+void validate_classification_target(
+        const Tensor& target
+    ) const {
+        if (target.shape().size() != 2 ||
+            target.shape()[0] != 1 ||
+            target.shape()[1] == 0) {
+            throw std::invalid_argument(
+                "Classification target must be a non-empty row"
+            );
+        }
+
+        double probability_sum = 0.0;
+
+        for (float value : target.data()) {
+            if (!std::isfinite(value) ||
+                value < 0.0f ||
+                value > 1.0f) {
+                throw std::invalid_argument(
+                    "Classification targets must contain valid probabilities"
+                );
+            }
+
+            probability_sum += static_cast<double>(value);
+        }
+
+        if (std::fabs(probability_sum - 1.0) > 1e-4) {
+            throw std::invalid_argument(
+                "Classification target probabilities must sum to 1"
+            );
+        }
+    }
+
+    void validate_classification_dataset(
+        const Sequential& network,
         const std::vector<Tensor>& inputs,
         const std::vector<Tensor>& targets
     ) const {
-        if (inputs.empty() || targets.empty()) {
-            throw std::invalid_argument(
-                "Dataset cannot be empty"
-            );
-        }
+        validate_dataset_shapes(network, inputs, targets);
 
-        if (inputs.size() != targets.size()) {
-            throw std::invalid_argument(
-                "Inputs and targets must have the same size"
-            );
-        }
-
-        const auto input_shape = inputs[0].shape();
-        const auto target_shape = targets[0].shape();
-
-        if (input_shape.size() != 2 ||
-            input_shape[0] != 1 ||
-            target_shape.size() != 2 ||
-            target_shape[0] != 1) {
-            throw std::invalid_argument(
-                "Each training example must have batch dimension 1"
-            );
-        }
-
-        for (std::size_t i = 0; i < inputs.size(); ++i) {
-            if (inputs[i].shape() != input_shape ||
-                targets[i].shape() != target_shape) {
-                throw std::invalid_argument(
-                    "All training examples must have matching shapes"
-                );
-            }
+        for (const Tensor& target : targets) {
+            validate_classification_target(target);
         }
     }
+
 
 };
