@@ -179,27 +179,46 @@ void test_second_update_uses_previous_velocity() {
         "Momentum did not preserve previous bias velocity"
     );
 }
-
-
 void test_reset() {
     Sequential network = create_network();
-
     Momentum optimizer(0.1f, 0.9f);
 
-    Tensor input({1.0f}, {1, 1});
-    Tensor target({2.0f}, {1, 1});
+    // Eerst een succesvolle trainingsstap uitvoeren.
+    perform_training_step(network, optimizer);
 
-    Tensor prediction = network.forward(input);
-
-    Tensor gradients = mean_squared_error_backward(
-        prediction,
-        target
+    require(
+        optimizer.get_state().initialized,
+        "Momentum must be initialized before reset"
     );
 
-    network.backward(gradients);
-    optimizer.step(network);
-
     optimizer.reset();
+
+    const MomentumState reset_state = optimizer.get_state();
+
+    require(
+        !reset_state.initialized,
+        "Reset must clear Momentum initialized status"
+    );
+
+    require(
+        reset_state.weight_velocity.empty(),
+        "Reset must clear Momentum weight velocities"
+    );
+
+    require(
+        reset_state.bias_velocity.empty(),
+        "Reset must clear Momentum bias velocities"
+    );
+
+    require(
+        reset_state.network_metadata.layer_types.empty(),
+        "Reset must clear Momentum layer metadata"
+    );
+
+    require(
+        reset_state.network_metadata.negative_slopes.empty(),
+        "Reset must clear Momentum negative slopes"
+    );
 
     require_near(
         optimizer.learning_rate(),
@@ -211,6 +230,14 @@ void test_reset() {
         optimizer.momentum(),
         0.9f,
         "Reset unexpectedly changed momentum"
+    );
+
+    // Na reset moet de optimizer opnieuw kunnen trainen.
+    perform_training_step(network, optimizer);
+
+    require(
+        optimizer.get_state().initialized,
+        "Momentum must initialize again after reset"
     );
 }
 
@@ -408,10 +435,58 @@ void test_overflow_preserves_existing_state() {
         "Failed Momentum step must preserve bias velocity"
     );
 }
-
-
 void test_invalid_state() {
+    Sequential network = create_network();
     Momentum optimizer(0.1f, 0.9f);
+
+    // Bouw eerst een geldige, bestaande optimizerstatus op.
+    perform_training_step(network, optimizer);
+
+    const MomentumState original_state = optimizer.get_state();
+
+    require(
+        original_state.initialized,
+        "Momentum must be initialized before invalid state tests"
+    );
+
+    auto require_original_state_preserved = [&]() {
+        const MomentumState current_state = optimizer.get_state();
+
+        require(
+            current_state.initialized == original_state.initialized,
+            "Invalid set_state changed Momentum initialized status"
+        );
+
+        require(
+            current_state.network_metadata.layer_types ==
+                original_state.network_metadata.layer_types,
+            "Invalid set_state changed Momentum layer metadata"
+        );
+
+        require(
+            current_state.weight_velocity.size() ==
+                original_state.weight_velocity.size(),
+            "Invalid set_state changed Momentum weight velocity count"
+        );
+
+        require(
+            current_state.bias_velocity.size() ==
+                original_state.bias_velocity.size(),
+            "Invalid set_state changed Momentum bias velocity count"
+        );
+
+        require_near(
+            current_state.weight_velocity[0].data()[0],
+            original_state.weight_velocity[0].data()[0],
+            "Invalid set_state changed Momentum weight velocity"
+        );
+
+        require_near(
+            current_state.bias_velocity[0].data()[0],
+            original_state.bias_velocity[0].data()[0],
+            "Invalid set_state changed Momentum bias velocity"
+        );
+    };
 
     MomentumState invalid_state;
     invalid_state.initialized = true;
@@ -424,7 +499,7 @@ void test_invalid_state() {
         0.0f
     };
 
-    // Er ontbreekt een velocitytensor.
+    // De velocitytensor ontbreekt.
     bool rejected = false;
 
     try {
@@ -438,6 +513,8 @@ void test_invalid_state() {
         rejected,
         "Momentum accepted a state with inconsistent layer counts"
     );
+
+    require_original_state_preserved();
 
     // Een velocity met NaN moet eveneens worden geweigerd.
     invalid_state.weight_velocity.emplace_back(
@@ -465,6 +542,8 @@ void test_invalid_state() {
         rejected,
         "Momentum accepted a state containing NaN"
     );
+
+    require_original_state_preserved();
 }
 
 } // namespace

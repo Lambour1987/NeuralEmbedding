@@ -158,11 +158,15 @@ void test_second_update() {
     );
 }
 
+
+
+
 // Test 4: reset wist de interne Adam-toestand.
 void test_reset() {
     Sequential network = create_network();
     Adam adam(0.1f);
 
+    // Eerst een succesvolle trainingsstap uitvoeren.
     Tensor input({2.0f}, {1, 1});
     Tensor target({0.0f}, {1, 1});
 
@@ -173,13 +177,44 @@ void test_reset() {
     network.backward(gradients);
     adam.step(network);
 
-    adam.reset();
-
     require(
-        adam.time_step() == 0,
-        "Reset must clear the time step"
+        adam.get_state().initialized,
+        "Adam must be initialized before reset"
     );
 
+    adam.reset();
+
+    const AdamState reset_state = adam.get_state();
+
+    require(
+        !reset_state.initialized,
+        "Reset must clear Adam initialized status"
+    );
+
+    require(
+        reset_state.time_step == 0,
+        "Reset must clear Adam time step"
+    );
+
+    require(
+        reset_state.weight_m.empty() &&
+        reset_state.weight_v.empty(),
+        "Reset must clear Adam weight moments"
+    );
+
+    require(
+        reset_state.bias_m.empty() &&
+        reset_state.bias_v.empty(),
+        "Reset must clear Adam bias moments"
+    );
+
+    require(
+        reset_state.network_metadata.layer_types.empty() &&
+        reset_state.network_metadata.negative_slopes.empty(),
+        "Reset must clear Adam network metadata"
+    );
+
+    // Hyperparameters moeten behouden blijven.
     require_near(
         adam.learning_rate(), 0.1f, 1e-6f,
         "Reset must preserve the learning rate"
@@ -188,6 +223,33 @@ void test_reset() {
     require_near(
         adam.beta1(), 0.9f, 1e-6f,
         "Reset must preserve beta1"
+    );
+
+    require_near(
+        adam.beta2(), 0.999f, 1e-6f,
+        "Reset must preserve beta2"
+    );
+
+    require_near(
+        adam.epsilon(), 1e-8f, 1e-12f,
+        "Reset must preserve epsilon"
+    );
+
+    // Na reset moet Adam opnieuw kunnen trainen.
+    prediction = network.forward(input);
+    gradients = mean_squared_error_backward(prediction, target);
+
+    network.backward(gradients);
+    adam.step(network);
+
+    require(
+        adam.get_state().initialized,
+        "Adam must initialize again after reset"
+    );
+
+    require(
+        adam.time_step() == 1,
+        "Adam time step must restart at one after reset"
     );
 }
 
@@ -577,9 +639,75 @@ void test_overflow_does_not_modify_state() {
     );
 }
 
-
 void test_invalid_state() {
-    Adam adam;
+    Sequential network = create_network();
+    Adam adam(0.1f);
+
+    // Bouw eerst een geldige, bestaande optimizerstatus op.
+    Tensor input({2.0f}, {1, 1});
+    Tensor target({0.0f}, {1, 1});
+
+    Tensor prediction = network.forward(input);
+    Tensor gradients =
+        mean_squared_error_backward(prediction, target);
+
+    network.backward(gradients);
+    adam.step(network);
+
+    const AdamState original_state = adam.get_state();
+
+    require(
+        original_state.initialized,
+        "Adam must be initialized before invalid state test"
+    );
+
+    auto require_original_state_preserved = [&]() {
+        const AdamState current_state = adam.get_state();
+
+        require(
+            current_state.initialized == original_state.initialized,
+            "Invalid set_state changed Adam initialized status"
+        );
+
+        require(
+            current_state.time_step == original_state.time_step,
+            "Invalid set_state changed Adam time step"
+        );
+
+        require(
+            current_state.network_metadata.layer_types ==
+                original_state.network_metadata.layer_types,
+            "Invalid set_state changed Adam layer metadata"
+        );
+
+        require_near(
+            current_state.weight_m[0].data()[0],
+            original_state.weight_m[0].data()[0],
+            1e-6f,
+            "Invalid set_state changed Adam weight m"
+        );
+
+        require_near(
+            current_state.weight_v[0].data()[0],
+            original_state.weight_v[0].data()[0],
+            1e-6f,
+            "Invalid set_state changed Adam weight v"
+        );
+
+        require_near(
+            current_state.bias_m[0].data()[0],
+            original_state.bias_m[0].data()[0],
+            1e-6f,
+            "Invalid set_state changed Adam bias m"
+        );
+
+        require_near(
+            current_state.bias_v[0].data()[0],
+            original_state.bias_v[0].data()[0],
+            1e-6f,
+            "Invalid set_state changed Adam bias v"
+        );
+    };
 
     AdamState invalid_state;
     invalid_state.initialized = true;
@@ -593,9 +721,14 @@ void test_invalid_state() {
         rejected = true;
     }
 
-    require(rejected,
-        "Adam must reject an initialized state without metadata");
+    require(
+        rejected,
+        "Adam must reject an initialized state without metadata"
+    );
+
+    require_original_state_preserved();
 }
+
 
 
 AdamState create_initialized_adam_state() {
