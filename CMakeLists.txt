@@ -1,4 +1,3 @@
-
 cmake_minimum_required(VERSION 3.20)
 
 project(NeuralEmbedding LANGUAGES CXX)
@@ -16,6 +15,13 @@ function(enable_project_warnings target)
             -Wall -Wextra -Wpedantic
         )
     endif()
+endfunction()
+
+# Centralized project include directories
+function(enable_project_includes target)
+    target_include_directories(${target} PRIVATE
+        ${PROJECT_SOURCE_DIR}/include
+    )
 endfunction()
 
 # Neural Network Engine library
@@ -40,37 +46,28 @@ add_executable(NeuralEmbedding
     src/demo/TensorDemo.cpp
 )
 
+enable_project_includes(NeuralEmbedding)
+
 # Matrix multiplication benchmark
 add_executable(benchmark_matmul
     benchmarks/benchmark_matmul.cpp
 )
 
-target_include_directories(benchmark_matmul PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(benchmark_matmul)
 
 # Tensor unit tests
 add_executable(test_tensor
     tests/test_tensor.cpp
 )
 
+enable_project_includes(test_tensor)
+
 # Tensor operation tests
 add_executable(test_tensor_ops
     tests/test_tensor_ops.cpp
 )
 
-# Header files
-target_include_directories(NeuralEmbedding PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
-
-target_include_directories(test_tensor PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
-
-target_include_directories(test_tensor_ops PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_tensor_ops)
 
 # Compiler warnings
 enable_project_warnings(NeuralEmbedding)
@@ -92,9 +89,11 @@ add_test(
 )
 
 add_executable(
-    test_linear tests/test_linear.cpp)
-    target_include_directories(test_linear PRIVATE include
+    test_linear
+    tests/test_linear.cpp
 )
+
+enable_project_includes(test_linear)
 
 add_test(
     NAME LinearTests COMMAND test_linear
@@ -102,23 +101,23 @@ add_test(
 
 
 add_executable(test_activations tests/test_activations.cpp)
-target_include_directories(test_activations PRIVATE include)
+enable_project_includes(test_activations)
 add_test(NAME ActivationTests COMMAND test_activations)
 
 add_executable(test_linear_relu tests/test_linear_relu.cpp)
-target_include_directories(test_linear_relu PRIVATE include)
+enable_project_includes(test_linear_relu)
 add_test(NAME LinearReluTests COMMAND test_linear_relu)
 
 add_executable(test_multi_layer tests/test_multi_layer.cpp)
-target_include_directories(test_multi_layer PRIVATE include)
+enable_project_includes(test_multi_layer)
 add_test(NAME MultiLayerTests COMMAND test_multi_layer)
 
 add_executable(test_sequential tests/test_sequential.cpp)
-target_include_directories(test_sequential PRIVATE include)
+enable_project_includes(test_sequential)
 add_test(NAME SequentialTests COMMAND test_sequential)
 
 add_executable(test_loss tests/test_loss.cpp)
-target_include_directories(test_loss PRIVATE include)
+enable_project_includes(test_loss)
 add_test(NAME LossTests COMMAND test_loss)
 
 add_executable(
@@ -126,25 +125,19 @@ add_executable(
     tests/test_trainable_neuron.cpp
 )
 
-target_include_directories(test_trainable_neuron PRIVATE include)
+enable_project_includes(test_trainable_neuron)
+
 add_test(NAME TrainableNeuronTests COMMAND test_trainable_neuron)
-target_include_directories(
-    test_trainable_neuron PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
 
 enable_project_warnings(test_trainable_neuron)
 
-#24-11-26: toegevoegd
+# Linear backward tests
 add_executable(
     test_linear_backward
     tests/test_linear_backward.cpp
 )
 
-target_include_directories(
-    test_linear_backward PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_linear_backward)
 
 add_test(
     NAME LinearBackwardTests
@@ -153,15 +146,13 @@ add_test(
 
 enable_project_warnings(test_linear_backward)
 
+# Linear ReLU backward tests
 add_executable(
     test_linear_relu_backward
     tests/test_linear_relu_backward.cpp
 )
 
-target_include_directories(
-    test_linear_relu_backward PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_linear_relu_backward)
 
 add_test(
     NAME LinearReLUBackwardTests
@@ -170,17 +161,13 @@ add_test(
 
 enable_project_warnings(test_linear_relu_backward)
 
-
 # Gradient Descent optimizer tests
 add_executable(
     test_gradient_descent
     tests/test_gradient_descent.cpp
 )
 
-target_include_directories(
-    test_gradient_descent PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_gradient_descent)
 
 add_test(
     NAME GradientDescentTests
@@ -189,17 +176,13 @@ add_test(
 
 enable_project_warnings(test_gradient_descent)
 
-
 # Trainer tests
 add_executable(
     test_trainer
     tests/test_trainer.cpp
 )
 
-target_include_directories(
-    test_trainer PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_trainer)
 
 add_test(
     NAME TrainerTests
@@ -208,17 +191,13 @@ add_test(
 
 enable_project_warnings(test_trainer)
 
-
 # Evaluator tests
 add_executable(
     test_evaluator
     tests/test_evaluator.cpp
 )
 
-target_include_directories(
-    test_evaluator PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_evaluator)
 
 add_test(
     NAME EvaluatorTests
@@ -243,13 +222,7 @@ add_executable(
     src/demo/DemoSetup.cpp
     src/demo/DemoDataset.cpp
 )
-
 target_link_libraries(training_demo PRIVATE neural_engine)
-
-target_include_directories(
-    training_demo PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
 
 enable_project_warnings(training_demo)
 
@@ -260,10 +233,7 @@ add_executable(
     tests/test_linear_leaky_relu.cpp
 )
 
-target_include_directories(
-    test_linear_leaky_relu PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_linear_leaky_relu)
 
 add_test(
     NAME LinearLeakyReLUBackwardTests
@@ -279,10 +249,7 @@ add_executable(
     tests/test_sequential_parameters.cpp
 )
 
-target_include_directories(
-    test_sequential_parameters PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_sequential_parameters)
 
 add_test(
     NAME SequentialParameterTests
@@ -300,6 +267,12 @@ add_executable(
 
 target_link_libraries(test_model_serializer PRIVATE neural_engine)
 
+add_test(
+    NAME ModelSerializerTests
+    COMMAND test_model_serializer
+)
+
+enable_project_warnings(test_model_serializer)
 
 
 # Training Checkpoint tests
@@ -310,12 +283,6 @@ add_executable(
 
 target_link_libraries(test_training_checkpoint PRIVATE neural_engine)
 
-target_include_directories(
-    test_training_checkpoint
-    PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
-
 add_test(
     NAME TrainingCheckpointTests
     COMMAND test_training_checkpoint
@@ -323,58 +290,42 @@ add_test(
 
 enable_project_warnings(test_training_checkpoint)
 
-target_include_directories(
-    test_model_serializer PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
 
-add_test(
-    NAME ModelSerializerTests
-    COMMAND test_model_serializer
-)
-
-enable_project_warnings(test_model_serializer)
-
+# Momentum optimizer tests
 add_executable(
     test_momentum
     tests/test_momentum.cpp
 )
 
-target_include_directories(
-    test_momentum
-    PRIVATE include
-)
+enable_project_includes(test_momentum)
 
 add_test(
     NAME MomentumTests
     COMMAND test_momentum
 )
 
+
+# Adam optimizer tests
 add_executable(
     test_adam
     tests/test_adam.cpp
 )
 
-target_include_directories(
-    test_adam
-    PRIVATE include
-)
+enable_project_includes(test_adam)
 
 add_test(
     NAME AdamTests
     COMMAND test_adam
 )
+
+
 # He Initializer tests
 add_executable(
     test_initializers
     tests/test_initializers.cpp
 )
 
-target_include_directories(
-    test_initializers
-    PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_initializers)
 
 add_test(
     NAME InitializerTests
@@ -390,10 +341,7 @@ add_executable(
     tests/test_linear_sigmoid.cpp
 )
 
-target_include_directories(
-    test_linear_sigmoid PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_linear_sigmoid)
 
 add_test(
     NAME LinearSigmoidTests
@@ -402,16 +350,14 @@ add_test(
 
 enable_project_warnings(test_linear_sigmoid)
 
+
 # Linear Tanh backward tests
 add_executable(
     test_linear_tanh
     tests/test_linear_tanh.cpp
 )
 
-target_include_directories(
-    test_linear_tanh PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_linear_tanh)
 
 add_test(
     NAME LinearTanhTests
@@ -421,17 +367,13 @@ add_test(
 enable_project_warnings(test_linear_tanh)
 
 
-
 # Softmax tests
 add_executable(
     test_softmax
     tests/test_softmax.cpp
 )
 
-target_include_directories(
-    test_softmax PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_softmax)
 
 add_test(
     NAME SoftmaxTests
@@ -447,10 +389,7 @@ add_executable(
     tests/test_cross_entropy.cpp
 )
 
-target_include_directories(
-    test_cross_entropy PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_cross_entropy)
 
 add_test(
     NAME CrossEntropyTests
@@ -459,13 +398,14 @@ add_test(
 
 enable_project_warnings(test_cross_entropy)
 
-add_executable(test_softmax_cross_entropy
+
+# Softmax Cross-Entropy tests
+add_executable(
+    test_softmax_cross_entropy
     tests/test_softmax_cross_entropy.cpp
 )
 
-target_include_directories(test_softmax_cross_entropy
-    PRIVATE ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_softmax_cross_entropy)
 
 add_test(
     NAME SoftmaxCrossEntropyTests
@@ -481,10 +421,7 @@ add_executable(
     tests/test_classification.cpp
 )
 
-target_include_directories(
-    test_classification PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_classification)
 
 add_test(
     NAME ClassificationTests
@@ -494,19 +431,19 @@ add_test(
 enable_project_warnings(test_classification)
 
 
-add_executable(test_classification_hidden_layers
+# Classification hidden layers tests
+add_executable(
+    test_classification_hidden_layers
     tests/test_classification_hidden_layers.cpp
 )
 
-target_include_directories(test_classification_hidden_layers
-    PRIVATE
-        ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_classification_hidden_layers)
 
 add_test(
     NAME ClassificationHiddenLayersTests
     COMMAND test_classification_hidden_layers
 )
+
 
 # Training History tests
 add_executable(
@@ -514,10 +451,7 @@ add_executable(
     tests/test_training_history.cpp
 )
 
-target_include_directories(
-    test_training_history PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_training_history)
 
 add_test(
     NAME TrainingHistoryTests
@@ -526,17 +460,13 @@ add_test(
 
 enable_project_warnings(test_training_history)
 
-
 # Early Stopping tests
 add_executable(
     test_early_stopping
     tests/test_early_stopping.cpp
 )
 
-target_include_directories(
-    test_early_stopping PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-)
+enable_project_includes(test_early_stopping)
 
 add_test(
     NAME EarlyStoppingTests
