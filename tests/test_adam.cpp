@@ -479,22 +479,39 @@ void test_overflow_does_not_modify_state() {
     Sequential network = create_network();
     Adam adam(0.1f);
 
+    // Eerst een succesvolle stap uitvoeren.
+    Tensor input({2.0f}, {1, 1});
+    Tensor target({0.0f}, {1, 1});
+
+    Tensor prediction = network.forward(input);
+    Tensor gradients =
+        mean_squared_error_backward(prediction, target);
+
+    network.backward(gradients);
+    adam.step(network);
+
     const float original_weight =
         network.weights(0).data()[0];
 
     const float original_bias =
         network.bias(0).data()[0];
 
-    // Gebruik een zeer grote, maar nog eindige gradient.
-    const float extreme_gradient =
-        std::numeric_limits<float>::max();
+    const AdamState original_state = adam.get_state();
+
+    require(
+        original_state.initialized &&
+        original_state.time_step == 1,
+        "Adam must have existing state before overflow test"
+    );
 
     // Nulinput: de weight gradient wordt nul,
     // terwijl de bias gradient extreem groot blijft.
-    Tensor input({0.0f}, {1, 1});
+    const float extreme_gradient =
+        std::numeric_limits<float>::max();
 
-    network.forward(input);
+    Tensor zero_input({0.0f}, {1, 1});
 
+    network.forward(zero_input);
     network.backward(
         Tensor({extreme_gradient}, {1, 1})
     );
@@ -513,7 +530,6 @@ void test_overflow_does_not_modify_state() {
         "Adam must reject a gradient that causes moment overflow"
     );
 
-    // Netwerkparameters mogen niet gewijzigd zijn.
     require(
         network.weights(0).data()[0] == original_weight,
         "Failed Adam step must not modify weights"
@@ -524,25 +540,40 @@ void test_overflow_does_not_modify_state() {
         "Failed Adam step must not modify biases"
     );
 
-    // Ook de interne optimizerstatus moet intact blijven.
     const AdamState state = adam.get_state();
 
     require(
-        !state.initialized,
-        "Failed Adam step must not initialize optimizer state"
+        state.initialized == original_state.initialized,
+        "Failed Adam step must preserve initialization state"
     );
 
     require(
-        state.time_step == 0,
+        state.time_step == original_state.time_step,
         "Failed Adam step must not advance the time step"
     );
 
     require(
-        state.weight_m.empty() &&
-        state.weight_v.empty() &&
-        state.bias_m.empty() &&
-        state.bias_v.empty(),
-        "Failed Adam step must not store partial moments"
+        state.weight_m[0].data() ==
+            original_state.weight_m[0].data(),
+        "Failed Adam step must preserve weight first moments"
+    );
+
+    require(
+        state.weight_v[0].data() ==
+            original_state.weight_v[0].data(),
+        "Failed Adam step must preserve weight second moments"
+    );
+
+    require(
+        state.bias_m[0].data() ==
+            original_state.bias_m[0].data(),
+        "Failed Adam step must preserve bias first moments"
+    );
+
+    require(
+        state.bias_v[0].data() ==
+            original_state.bias_v[0].data(),
+        "Failed Adam step must preserve bias second moments"
     );
 }
 

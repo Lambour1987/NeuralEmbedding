@@ -327,6 +327,89 @@ void test_set_state_and_resume() {
     );
 }
 
+
+
+void test_overflow_preserves_existing_state() {
+    Sequential network = create_network();
+    Momentum optimizer(0.1f, 0.9f);
+
+    Tensor input({0.0f}, {1, 1});
+
+    // Eerste succesvolle stap: bouw een bestaande velocity op.
+    network.forward(input);
+    network.backward(
+        Tensor({-2.0e38f}, {1, 1})
+    );
+    optimizer.step(network);
+
+    const float original_weight =
+        network.weights(0).data()[0];
+
+    const float original_bias =
+        network.bias(0).data()[0];
+
+    const MomentumState original_state =
+        optimizer.get_state();
+
+    require(
+        original_state.initialized,
+        "Momentum must be initialized before overflow test"
+    );
+
+    // De volgende velocityberekening moet overflow veroorzaken.
+    network.forward(input);
+    network.backward(
+        Tensor(
+            {-std::numeric_limits<float>::max()},
+            {1, 1}
+        )
+    );
+
+    bool rejected = false;
+
+    try {
+        optimizer.step(network);
+    }
+    catch (const std::overflow_error&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Momentum must reject a gradient that causes velocity overflow"
+    );
+
+    require(
+        network.weights(0).data()[0] == original_weight,
+        "Failed Momentum step must not modify weights"
+    );
+
+    require(
+        network.bias(0).data()[0] == original_bias,
+        "Failed Momentum step must not modify biases"
+    );
+
+    const MomentumState state = optimizer.get_state();
+
+    require(
+        state.initialized == original_state.initialized,
+        "Failed Momentum step must preserve initialization state"
+    );
+
+    require(
+        state.weight_velocity[0].data() ==
+            original_state.weight_velocity[0].data(),
+        "Failed Momentum step must preserve weight velocity"
+    );
+
+    require(
+        state.bias_velocity[0].data() ==
+            original_state.bias_velocity[0].data(),
+        "Failed Momentum step must preserve bias velocity"
+    );
+}
+
+
 void test_invalid_state() {
     Momentum optimizer(0.1f, 0.9f);
 
@@ -408,6 +491,9 @@ int main() {
 
         test_set_state_and_resume();
         std::cout << "Momentum set state and resume test passed!\n";
+
+        test_overflow_preserves_existing_state();
+        std::cout << "Momentum overflow transaction test passed!\n";
 
         test_invalid_state();
         std::cout << "Momentum invalid state test passed!\n";
