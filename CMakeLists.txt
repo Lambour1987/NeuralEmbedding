@@ -55,6 +55,28 @@ add_executable(benchmark_matmul
 
 enable_project_includes(benchmark_matmul)
 
+
+# Neural network training demo
+
+add_executable(
+    training_demo
+    src/training_demo.cpp
+    src/demo/NetworkFactory.cpp
+    src/demo/NetworkDiagnostics.cpp
+    src/demo/OptimizerComparison.cpp
+    src/demo/ModelCheckpointDemo.cpp
+    src/demo/TrainingResumeDemo.cpp
+    src/demo/TrainingExecutionDemo.cpp
+    src/demo/LinearRegressionDemo.cpp
+    src/demo/DemoSetup.cpp
+    src/demo/DemoDataset.cpp
+)
+target_link_libraries(training_demo PRIVATE neural_engine)
+
+enable_project_warnings(training_demo)
+
+
+
 # Tensor unit tests
 add_executable(test_tensor
     tests/test_tensor.cpp
@@ -205,26 +227,6 @@ add_test(
 )
 
 enable_project_warnings(test_evaluator)
-
-
-# Neural network training demo
-
-add_executable(
-    training_demo
-    src/training_demo.cpp
-    src/demo/NetworkFactory.cpp
-    src/demo/NetworkDiagnostics.cpp
-    src/demo/OptimizerComparison.cpp
-    src/demo/ModelCheckpointDemo.cpp
-    src/demo/TrainingResumeDemo.cpp
-    src/demo/TrainingExecutionDemo.cpp
-    src/demo/LinearRegressionDemo.cpp
-    src/demo/DemoSetup.cpp
-    src/demo/DemoDataset.cpp
-)
-target_link_libraries(training_demo PRIVATE neural_engine)
-
-enable_project_warnings(training_demo)
 
 
 # Linear Leaky ReLU backward tests
