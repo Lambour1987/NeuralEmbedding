@@ -59,6 +59,49 @@ Sequential create_network()
     return network;
 }
 
+
+Sequential create_embedding_network()
+{
+    Sequential network;
+
+    // 2 inputfeatures -> 2 embeddingfeatures
+    network.add(
+        Linear(
+            Tensor(
+                {1.0f, 0.0f,
+                 0.0f, 1.0f},
+                {2, 2}
+            ),
+            Tensor({0.0f, 0.0f}, {2})
+        )
+    );
+
+    return network;
+}
+
+// Berekent de afstand tussen twee embeddings.
+float embedding_distance(
+    Sequential network,
+    const Tensor& first_input,
+    const Tensor& second_input
+)
+{
+    const Tensor first = network.forward(first_input);
+    const Tensor second = network.forward(second_input);
+
+    float squared_distance = 0.0f;
+
+    for (std::size_t i = 0; i < first.data().size(); ++i) {
+        const float difference =
+            first.data()[i] - second.data()[i];
+
+        squared_distance += difference * difference;
+    }
+
+    return std::sqrt(squared_distance);
+}
+
+
 void test_training_callback()
 {
     Sequential network = create_network();
@@ -1338,6 +1381,225 @@ void test_non_finite_later_target_preserves_parameters()
     std::cout << "Non-finite later target validation test passed!\n";
 }
 
+
+void test_contrastive_similar_pair_moves_closer()
+{
+    Sequential network = create_embedding_network();
+
+    const Tensor first_input({1.0f, 0.0f}, {1, 2});
+    const Tensor second_input({0.0f, 1.0f}, {1, 2});
+
+    const float initial_distance =
+        embedding_distance(network, first_input, second_input);
+
+    ContrastivePair pair{
+        first_input,
+        second_input,
+        true
+    };
+
+    GradientDescent optimizer(0.05f);
+    Trainer trainer;
+
+    const float loss =
+        trainer.train_contrastive_step(
+            network,
+            optimizer,
+            pair,
+            2.0f
+        );
+
+    const float final_distance =
+        embedding_distance(network, first_input, second_input);
+
+    assert(std::isfinite(loss));
+    assert(loss > 0.0f);
+    assert(final_distance < initial_distance);
+
+    std::cout
+        << "Contrastive similar pair test passed!\n";
+}
+
+
+void test_contrastive_dissimilar_pair_moves_apart()
+{
+    Sequential network = create_embedding_network();
+
+    const Tensor first_input({1.0f, 0.0f}, {1, 2});
+    const Tensor second_input({0.0f, 1.0f}, {1, 2});
+
+    const float initial_distance =
+        embedding_distance(network, first_input, second_input);
+
+    ContrastivePair pair{
+        first_input,
+        second_input,
+        false
+    };
+
+    GradientDescent optimizer(0.05f);
+    Trainer trainer;
+
+    const float loss =
+        trainer.train_contrastive_step(
+            network,
+            optimizer,
+            pair,
+            2.0f
+        );
+
+    const float final_distance =
+        embedding_distance(network, first_input, second_input);
+
+    assert(std::isfinite(loss));
+    assert(loss > 0.0f);
+    assert(final_distance > initial_distance);
+
+    std::cout
+        << "Contrastive dissimilar pair test passed!\n";
+}
+
+
+void test_contrastive_dissimilar_pair_outside_margin()
+{
+    Sequential network = create_embedding_network();
+    Sequential reference_network = network;
+
+    const Tensor first_input({1.0f, 0.0f}, {1, 2});
+    const Tensor second_input({0.0f, 1.0f}, {1, 2});
+
+    const float initial_distance =
+        embedding_distance(network, first_input, second_input);
+
+    ContrastivePair pair{
+        first_input,
+        second_input,
+        false
+    };
+
+    // De beginafstand is sqrt(2), dus groter dan margin 1.
+    GradientDescent optimizer(0.05f);
+    Trainer trainer;
+
+    const float loss =
+        trainer.train_contrastive_step(
+            network,
+            optimizer,
+            pair,
+            1.0f
+        );
+
+    const float final_distance =
+        embedding_distance(network, first_input, second_input);
+
+    assert(loss == 0.0f);
+
+    assert(
+        std::fabs(final_distance - initial_distance) < 1e-6f
+    );
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        {first_input, second_input}
+    );
+
+    std::cout
+        << "Contrastive outside margin test passed!\n";
+}
+
+
+void test_contrastive_invalid_input_preserves_parameters()
+{
+    Sequential network = create_embedding_network();
+    Sequential reference_network = network;
+
+    const Tensor valid_input({1.0f, 0.0f}, {1, 2});
+
+    // Verkeerde inputdimensie: het netwerk verwacht 2 features.
+    const Tensor invalid_input({1.0f, 2.0f, 3.0f}, {1, 3});
+
+    ContrastivePair pair{
+        valid_input,
+        invalid_input,
+        true
+    };
+
+    GradientDescent optimizer(0.05f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_contrastive_step(
+            network,
+            optimizer,
+            pair
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        {valid_input}
+    );
+
+    std::cout
+        << "Contrastive invalid input preservation test passed!\n";
+}
+
+
+void test_contrastive_invalid_margin_preserves_parameters()
+{
+    Sequential network = create_embedding_network();
+    Sequential reference_network = network;
+
+    const Tensor first_input({1.0f, 0.0f}, {1, 2});
+    const Tensor second_input({0.0f, 1.0f}, {1, 2});
+
+    ContrastivePair pair{
+        first_input,
+        second_input,
+        true
+    };
+
+    GradientDescent optimizer(0.05f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_contrastive_step(
+            network,
+            optimizer,
+            pair,
+            0.0f
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        {first_input, second_input}
+    );
+
+    std::cout
+        << "Contrastive invalid margin preservation test passed!\n";
+}
+
+
+
+
 int main()
 {
     // Dataset: y = x^2
@@ -1378,6 +1640,11 @@ int main()
     test_early_stopping_restores_adam_state();
     test_early_stopping_completes_all_epochs();
     test_early_stopping_invalid_training_data_preserves_parameters();
+    test_contrastive_similar_pair_moves_closer();
+    test_contrastive_dissimilar_pair_moves_apart();
+    test_contrastive_dissimilar_pair_outside_margin();
+    test_contrastive_invalid_input_preserves_parameters();
+    test_contrastive_invalid_margin_preserves_parameters();
 
     // Twee identieke netwerken met dezelfde beginparameters.
     Sequential online_network = create_network();

@@ -27,8 +27,44 @@ using EpochCallback = std::function<void(
     float
 )>;
 
+//10-12-26:nieuw
+struct ContrastivePair {
+    Tensor first_input;
+    Tensor second_input;
+    bool similar;
+};
+
 class Trainer {
 private:
+
+    static Tensor flatten_embedding(const Tensor& output) {
+    if (output.shape().size() != 2 ||
+        output.shape()[0] != 1 ||
+        output.shape()[1] == 0) {
+        throw std::invalid_argument(
+            "Network output must have shape [1, embedding_size]"
+        );
+    }
+
+    return Tensor(
+        output.data(),
+        { output.shape()[1] }
+    );
+}
+
+    static Tensor reshape_embedding_gradient(const Tensor& gradient) {
+        if (gradient.shape().size() != 1 ||
+            gradient.shape()[0] == 0) {
+            throw std::invalid_argument(
+                "Embedding gradient must be one-dimensional"
+            );
+        }
+
+        return Tensor(
+            gradient.data(),
+            { 1, gradient.shape()[0] }
+        );
+    }
     using OptimizerStateSnapshot =
         std::variant<std::monostate, MomentumState, AdamState>;
 
@@ -61,6 +97,121 @@ public:
 
         return loss;
     }
+float train_contrastive_step(
+    Sequential& network,
+    Optimizer& optimizer,
+    const ContrastivePair& pair,
+    float margin = 1.0f
+) const {
+    if (network.size() == 0) {
+        throw std::invalid_argument(
+            "Cannot train an empty network"
+        );
+    }
+
+    if (!std::isfinite(margin) || margin <= 0.0f) {
+        throw std::invalid_argument(
+            "Contrastive margin must be positive and finite"
+        );
+    }
+
+    const Tensor& first_input = pair.first_input;
+    const Tensor& second_input = pair.second_input;
+
+    const auto& input_weight_shape =
+        network.weights(0).shape();
+
+    if (input_weight_shape.size() != 2) {
+        throw std::logic_error(
+            "Network has invalid input weight dimensions"
+        );
+    }
+
+    const std::size_t expected_features =
+        input_weight_shape[0];
+
+    if (first_input.shape().size() != 2 ||
+        second_input.shape().size() != 2 ||
+        first_input.shape()[0] != 1 ||
+        second_input.shape()[0] != 1 ||
+        first_input.shape()[1] != expected_features ||
+        second_input.shape() != first_input.shape()) {
+        throw std::invalid_argument(
+            "Contrastive inputs must have matching shape [1, features]"
+        );
+    }
+
+    for (float value : first_input.data()) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(
+                "First input contains non-finite values"
+            );
+        }
+    }
+
+    for (float value : second_input.data()) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(
+                "Second input contains non-finite values"
+            );
+        }
+    }
+
+    // Begin met schone gradiënten.
+    network.zero_grad();
+
+    // Bereken beide embeddings.
+    const Tensor first_embedding = flatten_embedding(
+        network.forward(first_input)
+    );
+
+    const Tensor second_embedding = flatten_embedding(
+        network.forward(second_input)
+    );
+
+    // Bereken de contrastive loss.
+    const float loss = contrastive_loss(
+        first_embedding,
+        second_embedding,
+        pair.similar,
+        margin
+    );
+
+    // Bereken de gradiënten voor beide embeddings.
+    const ContrastiveGradients embedding_gradients =
+        contrastive_loss_backward(
+            first_embedding,
+            second_embedding,
+            pair.similar,
+            margin
+        );
+
+    // Backward voor de eerste input.
+    network.forward(first_input);
+
+    network.backward(
+        reshape_embedding_gradient(
+            embedding_gradients.first
+        ),
+        false
+    );
+
+    // Backward voor de tweede input.
+    // Voeg de gradiënten toe aan de eerste.
+    network.forward(second_input);
+
+    network.backward(
+        reshape_embedding_gradient(
+            embedding_gradients.second
+        ),
+        true
+    );
+
+    // Eén update met beide gradiënten.
+    optimizer.step(network);
+
+    return loss;
+}
 
 // MSE-training met online gradient descent.
 std::vector<float> train(

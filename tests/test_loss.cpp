@@ -7,6 +7,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <vector>
+#include <limits>
 
 void check(bool condition, const char* message) {
     if (!condition) {
@@ -80,6 +81,52 @@ float numerical_cross_entropy_directional_gradient(
     return (plus_loss - minus_loss) / (2.0f * epsilon);
 }
 
+float numerical_contrastive_gradient(
+    const Tensor& first_embedding,
+    const Tensor& second_embedding,
+    bool similar,
+    float margin,
+    bool adjust_first,
+    std::size_t index,
+    float epsilon = 1e-3f
+) {
+    std::vector<float> plus_first = first_embedding.data();
+    std::vector<float> minus_first = first_embedding.data();
+
+    std::vector<float> plus_second = second_embedding.data();
+    std::vector<float> minus_second = second_embedding.data();
+
+    if (adjust_first) {
+        plus_first[index] += epsilon;
+        minus_first[index] -= epsilon;
+    }
+    else {
+        plus_second[index] += epsilon;
+        minus_second[index] -= epsilon;
+    }
+
+    Tensor plus_first_tensor(plus_first, first_embedding.shape());
+    Tensor minus_first_tensor(minus_first, first_embedding.shape());
+
+    Tensor plus_second_tensor(plus_second, second_embedding.shape());
+    Tensor minus_second_tensor(minus_second, second_embedding.shape());
+
+    const float plus_loss = contrastive_loss(
+        plus_first_tensor,
+        plus_second_tensor,
+        similar,
+        margin
+    );
+
+    const float minus_loss = contrastive_loss(
+        minus_first_tensor,
+        minus_second_tensor,
+        similar,
+        margin
+    );
+
+    return (plus_loss - minus_loss) / (2.0f * epsilon);
+}
 
 int main() {
     // Test 1: MSE berekening
@@ -650,6 +697,375 @@ int main() {
         "Cross Entropy gradient check failed"
     );
 }
+
+    // Contrastive gradient checks
+
+    // Test: analytische en numerieke gradients van een vergelijkbaar paar
+    {
+        Tensor first({0.2f, 0.4f, 0.1f}, {3});
+        Tensor second({0.7f, 0.1f, 0.3f}, {3});
+
+        const ContrastiveGradients analytical =
+            contrastive_loss_backward(first, second, true);
+
+        for (std::size_t i = 0; i < first.size(); ++i) {
+            const float numerical_first =
+                numerical_contrastive_gradient(
+                    first, second, true, 1.0f, true, i
+                );
+
+            const float numerical_second =
+                numerical_contrastive_gradient(
+                    first, second, true, 1.0f, false, i
+                );
+
+            check(
+                std::fabs(
+                    analytical.first.data()[i] - numerical_first
+                ) < 1e-3f,
+                "Similar pair first gradient check failed"
+            );
+
+            check(
+                std::fabs(
+                    analytical.second.data()[i] - numerical_second
+                ) < 1e-3f,
+                "Similar pair second gradient check failed"
+            );
+        }
+    }
+
+    // Test: analytische en numerieke gradients van een niet-vergelijkbaar paar
+    {
+        Tensor first({0.2f, 0.4f, 0.1f}, {3});
+        Tensor second({0.7f, 0.1f, 0.3f}, {3});
+
+        constexpr float margin = 1.5f;
+
+        const ContrastiveGradients analytical =
+            contrastive_loss_backward(
+                first, second, false, margin
+            );
+
+        for (std::size_t i = 0; i < first.size(); ++i) {
+            const float numerical_first =
+                numerical_contrastive_gradient(
+                    first, second, false, margin, true, i
+                );
+
+            const float numerical_second =
+                numerical_contrastive_gradient(
+                    first, second, false, margin, false, i
+                );
+
+            check(
+                std::fabs(
+                    analytical.first.data()[i] - numerical_first
+                ) < 1e-3f,
+                "Dissimilar pair first gradient check failed"
+            );
+
+            check(
+                std::fabs(
+                    analytical.second.data()[i] - numerical_second
+                ) < 1e-3f,
+                "Dissimilar pair second gradient check failed"
+            );
+        }
+    }
+
+    // Contrastive Loss tests
+
+    // Test 23: Identieke embeddings van een vergelijkbaar paar
+    {
+        Tensor first({0.2f, 0.5f, 0.8f}, {3});
+        Tensor second({0.2f, 0.5f, 0.8f}, {3});
+
+        const float loss = contrastive_loss(
+            first, second, true
+        );
+
+        check(
+            std::fabs(loss) < 1e-6f,
+            "Identical similar embeddings should have zero loss"
+        );
+    }
+
+    // Test 24: Verschillende embeddings van een vergelijkbaar paar
+    {
+        Tensor first({0.0f, 0.0f}, {2});
+        Tensor second({1.0f, 0.0f}, {2});
+
+        const float loss = contrastive_loss(
+            first, second, true
+        );
+
+        check(
+            std::fabs(loss - 1.0f) < 1e-6f,
+            "Similar pair should minimize squared distance"
+        );
+    }
+
+    // Test 25: Verschillend paar binnen de margin
+    {
+        Tensor first({0.0f, 0.0f}, {2});
+        Tensor second({0.5f, 0.0f}, {2});
+
+        const float loss = contrastive_loss(
+            first, second, false, 1.0f
+        );
+
+        check(
+            std::fabs(loss - 0.25f) < 1e-6f,
+            "Dissimilar pair inside margin has incorrect loss"
+        );
+    }
+
+    // Test 26: Verschillend paar buiten de margin
+    {
+        Tensor first({0.0f, 0.0f}, {2});
+        Tensor second({2.0f, 0.0f}, {2});
+
+        const float loss = contrastive_loss(
+            first, second, false, 1.0f
+        );
+
+        check(
+            std::fabs(loss) < 1e-6f,
+            "Dissimilar pair outside margin should have zero loss"
+        );
+    }
+
+    // Test 27: Gradient shapes
+    {
+        Tensor first({0.0f, 0.0f}, {2});
+        Tensor second({0.5f, 0.0f}, {2});
+
+        const ContrastiveGradients gradients =
+            contrastive_loss_backward(
+                first, second, true
+            );
+
+        check(
+            gradients.first.shape() == first.shape(),
+            "First contrastive gradient has incorrect shape"
+        );
+
+        check(
+            gradients.second.shape() == second.shape(),
+            "Second contrastive gradient has incorrect shape"
+        );
+    }
+
+    // Test 28: Gradients van identieke embeddings zijn nul
+    {
+        Tensor first({0.2f, 0.5f}, {2});
+        Tensor second({0.2f, 0.5f}, {2});
+
+        const ContrastiveGradients gradients =
+            contrastive_loss_backward(
+                first, second, true
+            );
+
+        for (std::size_t i = 0; i < gradients.first.size(); ++i) {
+            check(
+                std::fabs(gradients.first.data()[i]) < 1e-6f &&
+                std::fabs(gradients.second.data()[i]) < 1e-6f,
+                "Identical embeddings should have zero gradients"
+            );
+        }
+    }
+
+    // Test 29: Gradients van een paar buiten de margin zijn nul
+    {
+        Tensor first({0.0f, 0.0f}, {2});
+        Tensor second({2.0f, 0.0f}, {2});
+
+        const ContrastiveGradients gradients =
+            contrastive_loss_backward(
+                first, second, false, 1.0f
+            );
+
+        for (std::size_t i = 0; i < gradients.first.size(); ++i) {
+            check(
+                std::fabs(gradients.first.data()[i]) < 1e-6f &&
+                std::fabs(gradients.second.data()[i]) < 1e-6f,
+                "Gradients outside margin should be zero"
+            );
+        }
+    }
+
+    // Test 30: Ongelijke embedding-shapes afwijzen
+    {
+        bool contrastive_threw = false;
+
+        try {
+            Tensor first({0.1f, 0.2f}, {2});
+            Tensor second({0.1f, 0.2f, 0.3f}, {3});
+
+            contrastive_loss(first, second, true);
+        }
+        catch (const std::invalid_argument&) {
+            contrastive_threw = true;
+        }
+
+        check(
+            contrastive_threw,
+            "Contrastive loss should reject mismatched shapes"
+        );
+    }
+
+        // Test 31: Margin van nul afwijzen
+    {
+        bool threw = false;
+
+        try {
+            Tensor first({0.1f, 0.2f}, {2});
+            Tensor second({0.3f, 0.4f}, {2});
+
+            contrastive_loss(first, second, false, 0.0f);
+        }
+        catch (const std::invalid_argument&) {
+            threw = true;
+        }
+
+        check(threw, "Contrastive loss should reject zero margin");
+    }
+
+    // Test 32: Negatieve margin afwijzen
+    {
+        bool threw = false;
+
+        try {
+            Tensor first({0.1f, 0.2f}, {2});
+            Tensor second({0.3f, 0.4f}, {2});
+
+            contrastive_loss(first, second, false, -1.0f);
+        }
+        catch (const std::invalid_argument&) {
+            threw = true;
+        }
+
+        check(threw, "Contrastive loss should reject negative margin");
+    }
+
+    // Test 33: Lege embeddings afwijzen
+    {
+        bool threw = false;
+
+        try {
+            Tensor first({}, {0});
+            Tensor second({}, {0});
+
+            contrastive_loss(first, second, true);
+        }
+        catch (const std::invalid_argument&) {
+            threw = true;
+        }
+
+        check(threw, "Contrastive loss should reject empty embeddings");
+    }
+
+    // Test 34: Embeddings met meer dan één dimensie afwijzen
+    {
+        bool threw = false;
+
+        try {
+            Tensor first({0.1f, 0.2f}, {1, 2});
+            Tensor second({0.3f, 0.4f}, {1, 2});
+
+            contrastive_loss(first, second, true);
+        }
+        catch (const std::invalid_argument&) {
+            threw = true;
+        }
+
+        check(threw, "Contrastive loss should reject non-1D embeddings");
+    }
+
+    // Test 35: NaN in embeddings afwijzen
+    {
+        bool threw = false;
+
+        try {
+            Tensor first({
+                std::numeric_limits<float>::quiet_NaN(), 0.2f
+            }, {2});
+
+            Tensor second({0.3f, 0.4f}, {2});
+
+            contrastive_loss(first, second, true);
+        }
+        catch (const std::invalid_argument&) {
+            threw = true;
+        }
+
+        check(threw, "Contrastive loss should reject NaN embeddings");
+    }
+
+    // Test 36: Oneindige waarden in embeddings afwijzen
+    {
+        bool threw = false;
+
+        try {
+            Tensor first({
+                std::numeric_limits<float>::infinity(), 0.2f
+            }, {2});
+
+            Tensor second({0.3f, 0.4f}, {2});
+
+            contrastive_loss(first, second, true);
+        }
+        catch (const std::invalid_argument&) {
+            threw = true;
+        }
+
+        check(threw, "Contrastive loss should reject infinite embeddings");
+    }
+
+        // Test 37: Backward wijst een ongeldige margin af
+    {
+        bool threw = false;
+
+        try {
+            Tensor first({0.1f, 0.2f}, {2});
+            Tensor second({0.3f, 0.4f}, {2});
+
+            contrastive_loss_backward(first, second, false, 0.0f);
+        }
+        catch (const std::invalid_argument&) {
+            threw = true;
+        }
+
+        check(
+            threw,
+            "Contrastive backward should reject zero margin"
+        );
+    }
+
+    // Test 38: Backward wijst niet-eindige embeddings af
+    {
+        bool threw = false;
+
+        try {
+            Tensor first({
+                0.1f,
+                std::numeric_limits<float>::quiet_NaN()
+            }, {2});
+
+            Tensor second({0.3f, 0.4f}, {2});
+
+            contrastive_loss_backward(first, second, true);
+        }
+        catch (const std::invalid_argument&) {
+            threw = true;
+        }
+
+        check(
+            threw,
+            "Contrastive backward should reject NaN embeddings"
+        );
+    }
 
 
     std::cout << "Loss tests passed!\n";

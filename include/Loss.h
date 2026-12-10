@@ -1,5 +1,6 @@
 //2-12-2026 Aangepast
-//5-12-2026 Copmleet vervangen
+//5-12-2026 Compleet vervangen
+//10-12-206 Nieuw onderdeel tbv contrastive embedding training
 
 
 // 05-12-2026
@@ -392,4 +393,180 @@ inline Tensor softmax_cross_entropy_backward(
     }
 
     return Tensor(std::move(gradients), shape);
+}
+
+struct ContrastiveGradients
+{
+    Tensor first;
+    Tensor second;
+};
+
+// Validates both embeddings and the margin.
+inline void validate_contrastive_inputs(
+    const Tensor& first_embedding,
+    const Tensor& second_embedding,
+    float margin
+) {
+    if (first_embedding.shape() != second_embedding.shape()) {
+        throw std::invalid_argument(
+            "Contrastive loss: embeddings must have the same shape"
+        );
+    }
+
+    if (first_embedding.shape().size() != 1 ||
+        first_embedding.size() == 0) {
+        throw std::invalid_argument(
+            "Contrastive loss: embeddings must be non-empty 1D tensors"
+        );
+    }
+
+    if (!std::isfinite(margin) || margin <= 0.0f) {
+        throw std::invalid_argument(
+            "Contrastive loss: margin must be positive and finite"
+        );
+    }
+
+    for (std::size_t i = 0; i < first_embedding.size(); ++i) {
+        if (!std::isfinite(first_embedding.data()[i]) ||
+            !std::isfinite(second_embedding.data()[i])) {
+            throw std::invalid_argument(
+                "Contrastive loss: embeddings must contain finite values"
+            );
+        }
+    }
+}
+
+// Calculates the contrastive loss for one pair of embeddings.
+inline float contrastive_loss(
+    const Tensor& first_embedding,
+    const Tensor& second_embedding,
+    bool similar,
+    float margin = 1.0f
+) {
+    validate_contrastive_inputs(
+        first_embedding,
+        second_embedding,
+        margin
+    );
+
+    double distance_squared = 0.0;
+
+    for (std::size_t i = 0; i < first_embedding.size(); ++i) {
+        const double difference =
+            static_cast<double>(first_embedding.data()[i]) -
+            static_cast<double>(second_embedding.data()[i]);
+
+        distance_squared += difference * difference;
+
+        if (!std::isfinite(distance_squared)) {
+            throw std::overflow_error(
+                "Contrastive loss: distance calculation overflow"
+            );
+        }
+    }
+
+    double loss = 0.0;
+
+    if (similar) {
+        loss = distance_squared;
+    }
+    else {
+        const double distance = std::sqrt(distance_squared);
+        const double margin_difference =
+            static_cast<double>(margin) - distance;
+
+        if (margin_difference > 0.0) {
+            loss = margin_difference * margin_difference;
+        }
+    }
+
+    if (!std::isfinite(loss) ||
+        loss > static_cast<double>(
+            std::numeric_limits<float>::max()
+        )) {
+        throw std::overflow_error(
+            "Contrastive loss: result exceeds float range"
+        );
+    }
+
+    return static_cast<float>(loss);
+}
+
+// Calculates gradients with respect to both embeddings.
+inline ContrastiveGradients contrastive_loss_backward(
+    const Tensor& first_embedding,
+    const Tensor& second_embedding,
+    bool similar,
+    float margin = 1.0f
+) {
+    validate_contrastive_inputs(
+        first_embedding,
+        second_embedding,
+        margin
+    );
+
+    std::vector<double> differences(first_embedding.size());
+    double distance_squared = 0.0;
+
+    for (std::size_t i = 0; i < first_embedding.size(); ++i) {
+        const double difference =
+            static_cast<double>(first_embedding.data()[i]) -
+            static_cast<double>(second_embedding.data()[i]);
+
+        differences[i] = difference;
+        distance_squared += difference * difference;
+
+        if (!std::isfinite(distance_squared)) {
+            throw std::overflow_error(
+                "Contrastive backward: distance calculation overflow"
+            );
+        }
+    }
+
+    const double distance = std::sqrt(distance_squared);
+
+    double factor = 0.0;
+
+    if (similar) {
+        factor = 2.0;
+    }
+    else if (distance > 0.0 &&
+             distance < static_cast<double>(margin)) {
+        factor = 2.0 * (distance -
+            static_cast<double>(margin)) / distance;
+    }
+
+    const double float_max =
+        static_cast<double>(std::numeric_limits<float>::max());
+
+    std::vector<float> first_gradients(first_embedding.size());
+    std::vector<float> second_gradients(second_embedding.size());
+
+    for (std::size_t i = 0; i < differences.size(); ++i) {
+        const double first_gradient =
+            factor * differences[i];
+
+        const double second_gradient =
+            -first_gradient;
+
+        if (!std::isfinite(first_gradient) ||
+            !std::isfinite(second_gradient) ||
+            std::fabs(first_gradient) > float_max ||
+            std::fabs(second_gradient) > float_max) {
+            throw std::overflow_error(
+                "Contrastive backward: gradient exceeds float range"
+            );
+        }
+
+        first_gradients[i] =
+            static_cast<float>(first_gradient);
+
+        second_gradients[i] =
+            static_cast<float>(second_gradient);
+    }
+
+    return {
+        Tensor(std::move(first_gradients), first_embedding.shape()),
+        Tensor(std::move(second_gradients), second_embedding.shape())
+    };
 }
