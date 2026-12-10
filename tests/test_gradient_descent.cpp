@@ -14,6 +14,137 @@ void check(bool condition, const char* message) {
     }
 }
 
+void test_non_finite_gradient_preserves_parameters() {
+    auto verify_gradient = [](float gradient) {
+        GradientDescent optimizer(0.1f);
+
+        Sequential network;
+        network.add(Linear(
+            Tensor({2.0f}, {1, 1}),
+            Tensor({3.0f}, {1})
+        ));
+
+        network.forward(Tensor({1.0f}, {1, 1}));
+        network.backward(Tensor({gradient}, {1, 1}));
+
+        const Tensor original_weights = network.weights(0);
+        const Tensor original_bias = network.bias(0);
+
+        bool rejected = false;
+
+        try {
+            optimizer.step(network);
+        }
+        catch (const std::overflow_error&) {
+            rejected = true;
+        }
+
+        check(
+            rejected,
+            "Non-finite gradient was not rejected"
+        );
+
+        check(
+            network.weights(0).data() == original_weights.data(),
+            "Non-finite gradient changed weights"
+        );
+
+        check(
+            network.bias(0).data() == original_bias.data(),
+            "Non-finite gradient changed bias"
+        );
+    };
+
+    verify_gradient(std::numeric_limits<float>::quiet_NaN());
+    verify_gradient(std::numeric_limits<float>::infinity());
+}
+
+
+void test_later_layer_overflow_preserves_parameters() {
+    GradientDescent optimizer(2.0f);
+
+    Sequential network;
+
+    // Eerste laag produceert een output van 1.
+    network.add(Linear(
+        Tensor({0.0f}, {1, 1}),
+        Tensor({1.0f}, {1})
+    ));
+
+    // Tweede laag krijgt daardoor een weight gradient
+    // die bij de parameterupdate tot overflow leidt.
+    network.add(Linear(
+        Tensor({0.0f}, {1, 1}),
+        Tensor({0.0f}, {1})
+    ));
+
+    network.forward(Tensor({0.0f}, {1, 1}));
+
+    network.backward(
+        Tensor({std::numeric_limits<float>::max()}, {1, 1})
+    );
+
+    const Tensor original_weights_0 = network.weights(0);
+    const Tensor original_bias_0 = network.bias(0);
+    const Tensor original_weights_1 = network.weights(1);
+    const Tensor original_bias_1 = network.bias(1);
+
+    bool overflow_rejected = false;
+
+    try {
+        optimizer.step(network);
+    }
+    catch (const std::overflow_error&) {
+        overflow_rejected = true;
+    }
+
+    check(
+        overflow_rejected,
+        "Later layer overflow was not rejected"
+    );
+
+    check(
+        network.weights(0).data() == original_weights_0.data(),
+        "Earlier layer weights changed after later layer overflow"
+    );
+
+    check(
+        network.bias(0).data() == original_bias_0.data(),
+        "Earlier layer bias changed after later layer overflow"
+    );
+
+    check(
+        network.weights(1).data() == original_weights_1.data(),
+        "Later layer weights changed after overflow"
+    );
+
+    check(
+        network.bias(1).data() == original_bias_1.data(),
+        "Later layer bias changed after overflow"
+    );
+}
+
+
+void test_empty_network_rejected() {
+    GradientDescent optimizer(0.1f);
+
+    Sequential network;
+
+    bool rejected = false;
+
+    try {
+        optimizer.step(network);
+    }
+    catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    check(
+        rejected,
+        "Gradient Descent accepted an empty network"
+    );
+}
+
 
 void test_l2_regularization() {
     GradientDescent optimizer(0.1f, 0.5f);
@@ -369,6 +500,9 @@ int main() {
 
         std::cout << "GradientDescent missing gradients test passed!\n";
 
+        test_non_finite_gradient_preserves_parameters();
+        test_later_layer_overflow_preserves_parameters();
+        test_empty_network_rejected();
         test_l2_regularization();
         test_l2_disabled_preserves_original_behavior();
         test_l2_lambda_validation();
