@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(NeuralEmbedding LANGUAGES CXX)
+project(NeuralEmbedding LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,10 +56,26 @@ function(add_engine_test target test_name source_file)
 endfunction()
 
 
+# Unicode support
+include(FetchContent)
+
+set(UTF8PROC_INSTALL OFF CACHE BOOL "" FORCE)
+set(UTF8PROC_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    utf8proc
+    GIT_REPOSITORY https://github.com/JuliaStrings/utf8proc.git
+    GIT_TAG v2.12.0
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(utf8proc)
+
 # Neural Network Engine library
 add_library(neural_engine STATIC
     src/ModelSerializer.cpp
     src/TrainingCheckpoint.cpp
+    src/TextTokenizer.cpp
 )
 
 target_include_directories(neural_engine
@@ -70,6 +86,11 @@ target_include_directories(neural_engine
 target_compile_features(neural_engine
     PUBLIC
     cxx_std_20
+)
+
+target_link_libraries(neural_engine
+    PRIVATE
+    utf8proc::utf8proc
 )
 
 # Demo executable
@@ -342,5 +363,14 @@ add_engine_test(
     test_early_stopping
     EarlyStoppingTests
     tests/test_early_stopping.cpp
+    ENABLE_WARNINGS
+)
+
+# Text Tokenizer tests
+add_engine_test(
+    test_text_tokenizer
+    TextTokenizerTests
+    tests/test_text_tokenizer.cpp
+    LINK_ENGINE
     ENABLE_WARNINGS
 )
