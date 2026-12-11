@@ -213,6 +213,144 @@ float train_contrastive_step(
     return loss;
 }
 
+// Contrastive learning met mini-batches.
+std::vector<float> train_contrastive_mini_batch(
+    Sequential& network,
+    Optimizer& optimizer,
+    const std::vector<ContrastivePair>& pairs,
+    std::size_t epochs,
+    std::size_t batch_size,
+    float margin = 1.0f,
+    EpochCallback callback = {},
+    std::size_t start_epoch = 0
+) const {
+    validate_contrastive_training_request(
+        network,
+        pairs,
+        epochs,
+        start_epoch,
+        margin
+    );
+
+    validate_batch_size(batch_size);
+
+    std::vector<float> loss_history;
+    loss_history.reserve(epochs);
+
+    for (std::size_t epoch = 0; epoch < epochs; ++epoch) {
+        double total_epoch_loss = 0.0;
+
+        for (
+            std::size_t batch_start = 0;
+            batch_start < pairs.size();
+        ) {
+            const std::size_t current_batch_size =
+                std::min(
+                    batch_size,
+                    pairs.size() - batch_start
+                );
+
+            network.zero_grad();
+
+            double batch_loss = 0.0;
+            bool has_accumulated_gradients = false;
+
+            for (
+                std::size_t j = 0;
+                j < current_batch_size;
+                ++j
+            ) {
+                const ContrastivePair& pair =
+                    pairs[batch_start + j];
+
+                // Bereken beide embeddings.
+                const Tensor first_embedding =
+                    flatten_embedding(
+                        network.forward(pair.first_input)
+                    );
+
+                const Tensor second_embedding =
+                    flatten_embedding(
+                        network.forward(pair.second_input)
+                    );
+
+                // Bereken de loss.
+                const float loss = contrastive_loss(
+                    first_embedding,
+                    second_embedding,
+                    pair.similar,
+                    margin
+                );
+
+                batch_loss += static_cast<double>(loss);
+
+                // Bereken beide embeddinggradiënten.
+                const ContrastiveGradients gradients =
+                    contrastive_loss_backward(
+                        first_embedding,
+                        second_embedding,
+                        pair.similar,
+                        margin
+                    );
+
+                // Backward voor de eerste input.
+                network.forward(pair.first_input);
+
+                network.backward(
+                    reshape_embedding_gradient(
+                        gradients.first
+                    ),
+                    has_accumulated_gradients
+                );
+
+                has_accumulated_gradients = true;
+
+                // Backward voor de tweede input.
+                network.forward(pair.second_input);
+
+                network.backward(
+                    reshape_embedding_gradient(
+                        gradients.second
+                    ),
+                    true
+                );
+            }
+
+            // Gemiddelde gradient over het aantal paren.
+            const float gradient_scale =
+                1.0f /
+                static_cast<float>(current_batch_size);
+
+            network.scale_gradients(gradient_scale);
+
+            // Eén parameterupdate per batch.
+            optimizer.step(network);
+
+            total_epoch_loss += batch_loss;
+
+            batch_start += current_batch_size;
+        }
+
+        const float average_epoch_loss =
+            static_cast<float>(
+                total_epoch_loss /
+                static_cast<double>(pairs.size())
+            );
+
+        loss_history.push_back(average_epoch_loss);
+
+        if (callback) {
+            callback(
+                start_epoch + epoch + 1,
+                network,
+                average_epoch_loss
+            );
+        }
+    }
+
+    return loss_history;
+}
+
 // MSE-training met online gradient descent.
 std::vector<float> train(
     Sequential& network,
@@ -919,6 +1057,100 @@ private:
             );
         }
     }
+
+void validate_contrastive_training_request(
+    const Sequential& network,
+    const std::vector<ContrastivePair>& pairs,
+    std::size_t epochs,
+    std::size_t start_epoch,
+    float margin
+) const {
+    if (network.size() == 0) {
+        throw std::logic_error(
+            "Cannot train an empty network"
+        );
+    }
+
+    if (pairs.empty()) {
+        throw std::invalid_argument(
+            "Contrastive dataset cannot be empty"
+        );
+    }
+
+    if (epochs == 0) {
+        throw std::invalid_argument(
+            "Number of epochs must be greater than zero"
+        );
+    }
+
+    if (epochs >
+        std::numeric_limits<std::size_t>::max() - start_epoch) {
+        throw std::invalid_argument(
+            "Epoch range exceeds supported limit"
+        );
+    }
+
+    if (!std::isfinite(margin) || margin <= 0.0f) {
+        throw std::invalid_argument(
+            "Contrastive margin must be positive and finite"
+        );
+    }
+
+    const auto& input_weight_shape =
+        network.weights(0).shape();
+
+    if (input_weight_shape.size() != 2 ||
+        input_weight_shape[0] == 0) {
+        throw std::logic_error(
+            "Network has invalid input weight dimensions"
+        );
+    }
+
+    const std::size_t expected_features =
+        input_weight_shape[0];
+
+    for (const ContrastivePair& pair : pairs) {
+        validate_contrastive_pair(
+            pair,
+            expected_features
+        );
+    }
+}
+
+void validate_contrastive_pair(
+    const ContrastivePair& pair,
+    std::size_t expected_features
+) const {
+    const Tensor& first_input = pair.first_input;
+    const Tensor& second_input = pair.second_input;
+
+    if (first_input.shape().size() != 2 ||
+        second_input.shape().size() != 2 ||
+        first_input.shape()[0] != 1 ||
+        second_input.shape()[0] != 1 ||
+        first_input.shape()[1] != expected_features ||
+        second_input.shape() != first_input.shape()) {
+        throw std::invalid_argument(
+            "Contrastive inputs must have matching shape [1, features]"
+        );
+    }
+
+    for (float value : first_input.data()) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(
+                "First input contains non-finite values"
+            );
+        }
+    }
+
+    for (float value : second_input.data()) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(
+                "Second input contains non-finite values"
+            );
+        }
+    }
+}
 
 void validate_example_shapes(
     const Sequential& network,

@@ -1599,6 +1599,157 @@ void test_contrastive_invalid_margin_preserves_parameters()
 
 
 
+void test_contrastive_mini_batch_similar_pairs_moves_closer()
+{
+    Sequential network = create_embedding_network();
+
+    const Tensor first_input({1.0f, 0.0f}, {1, 2});
+    const Tensor second_input({0.0f, 1.0f}, {1, 2});
+
+    const float initial_distance =
+        embedding_distance(network, first_input, second_input);
+
+    // Drie paren, zodat ook de kleinere laatste batch wordt getest.
+    const std::vector<ContrastivePair> pairs = {
+        { first_input, second_input, true },
+        { first_input, second_input, true },
+        { first_input, second_input, true }
+    };
+
+    GradientDescent optimizer(0.05f);
+    Trainer trainer;
+
+    const std::vector<float> loss_history =
+        trainer.train_contrastive_mini_batch(
+            network,
+            optimizer,
+            pairs,
+            1,
+            2,
+            2.0f
+        );
+
+    const float final_distance =
+        embedding_distance(network, first_input, second_input);
+
+    assert(loss_history.size() == 1);
+    assert(std::isfinite(loss_history[0]));
+    assert(loss_history[0] > 0.0f);
+    assert(final_distance < initial_distance);
+
+    std::cout
+        << "Contrastive mini-batch similar pairs test passed!\n";
+}
+
+
+void test_contrastive_mini_batch_averages_gradients()
+{
+    Sequential single_network = create_embedding_network();
+    Sequential batch_network = create_embedding_network();
+
+    const Tensor first_input({1.0f, 0.0f}, {1, 2});
+    const Tensor second_input({0.0f, 1.0f}, {1, 2});
+
+    const ContrastivePair pair{
+        first_input,
+        second_input,
+        true
+    };
+
+    // Eén paar in één batch.
+    const std::vector<ContrastivePair> single_pair = {
+        pair
+    };
+
+    // Twee identieke paren in één batch.
+    const std::vector<ContrastivePair> duplicate_pairs = {
+        pair,
+        pair
+    };
+
+    GradientDescent single_optimizer(0.05f);
+    GradientDescent batch_optimizer(0.05f);
+
+    Trainer trainer;
+
+    trainer.train_contrastive_mini_batch(
+        single_network,
+        single_optimizer,
+        single_pair,
+        1,
+        1,
+        2.0f
+    );
+
+    trainer.train_contrastive_mini_batch(
+        batch_network,
+        batch_optimizer,
+        duplicate_pairs,
+        1,
+        2,
+        2.0f
+    );
+
+    // Het gemiddelde van twee identieke gradiënten
+    // moet dezelfde update opleveren als één gradient.
+    assert_network_predictions_equal(
+        single_network,
+        batch_network,
+        { first_input, second_input }
+    );
+
+    std::cout
+        << "Contrastive mini-batch gradient averaging test passed!\n";
+}
+
+
+void test_contrastive_mini_batch_invalid_later_pair_preserves_parameters()
+{
+    Sequential network = create_embedding_network();
+    Sequential reference_network = network;
+
+    const Tensor valid_input({1.0f, 0.0f}, {1, 2});
+    const Tensor second_valid_input({0.0f, 1.0f}, {1, 2});
+    const Tensor invalid_input({1.0f, 2.0f, 3.0f}, {1, 3});
+
+    const std::vector<ContrastivePair> pairs = {
+        { valid_input, second_valid_input, true },
+        { valid_input, second_valid_input, true },
+        { valid_input, invalid_input, true }
+    };
+
+    GradientDescent optimizer(0.05f);
+    Trainer trainer;
+
+    bool exception_thrown = false;
+
+    try {
+        trainer.train_contrastive_mini_batch(
+            network,
+            optimizer,
+            pairs,
+            1,
+            1,
+            2.0f
+        );
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    // Zelfs het eerste geldige paar mag geen update hebben veroorzaakt.
+    assert_network_predictions_equal(
+        network,
+        reference_network,
+        { valid_input, second_valid_input }
+    );
+
+    std::cout
+        << "Contrastive mini-batch validation test passed!\n";
+}
+
 
 int main()
 {
@@ -1645,6 +1796,9 @@ int main()
     test_contrastive_dissimilar_pair_outside_margin();
     test_contrastive_invalid_input_preserves_parameters();
     test_contrastive_invalid_margin_preserves_parameters();
+    test_contrastive_mini_batch_similar_pairs_moves_closer();
+    test_contrastive_mini_batch_averages_gradients();
+    test_contrastive_mini_batch_invalid_later_pair_preserves_parameters();
 
     // Twee identieke netwerken met dezelfde beginparameters.
     Sequential online_network = create_network();
