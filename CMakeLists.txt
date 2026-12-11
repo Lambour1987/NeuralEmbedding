@@ -76,6 +76,7 @@ add_library(neural_engine STATIC
     src/ModelSerializer.cpp
     src/TrainingCheckpoint.cpp
     src/TextTokenizer.cpp
+    src/Vocabulary.cpp
 )
 
 target_include_directories(neural_engine
@@ -371,6 +372,15 @@ add_engine_test(
     test_text_tokenizer
     TextTokenizerTests
     tests/test_text_tokenizer.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+# Vocabulary tests
+add_engine_test(
+    test_vocabulary
+    VocabularyTests
+    tests/test_vocabulary.cpp
     LINK_ENGINE
     ENABLE_WARNINGS
 )
