@@ -77,6 +77,7 @@ add_library(neural_engine STATIC
     src/TrainingCheckpoint.cpp
     src/TextTokenizer.cpp
     src/Vocabulary.cpp
+    src/Embedding.cpp
 )
 
 target_include_directories(neural_engine
@@ -381,6 +382,14 @@ add_engine_test(
     test_vocabulary
     VocabularyTests
     tests/test_vocabulary.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_embedding
+    EmbeddingTests
+    tests/test_embedding.cpp
     LINK_ENGINE
     ENABLE_WARNINGS
 )
