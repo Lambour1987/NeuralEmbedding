@@ -78,6 +78,8 @@ add_library(neural_engine STATIC
     src/TextTokenizer.cpp
     src/Vocabulary.cpp
     src/Embedding.cpp
+    src/PositionalEncoding.cpp
+    src/SelfAttention.cpp
 )
 
 target_include_directories(neural_engine
@@ -390,6 +392,22 @@ add_engine_test(
     test_embedding
     EmbeddingTests
     tests/test_embedding.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_positional_encoding
+    PositionalEncodingTests
+    tests/test_positional_encoding.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_self_attention
+    SelfAttentionTests
+    tests/test_self_attention.cpp
     LINK_ENGINE
     ENABLE_WARNINGS
 )
