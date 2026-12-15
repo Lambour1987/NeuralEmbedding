@@ -80,6 +80,14 @@ Tensor SelfAttention::forward(const Tensor& input) const
         );
     }
 
+    for (const float value : input.data()) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(
+                "SelfAttention input must contain only finite values"
+            );
+        }
+    }
+
     const Tensor query_weights(
         query_weights_,
         {embedding_dim_, head_dim_}

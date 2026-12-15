@@ -289,6 +289,43 @@ void test_attention_mathematical_correctness()
     }
 }
 
+void test_non_finite_input()
+{
+    SelfAttention attention(4, 2, 42);
+
+    const std::vector<float> invalid_values = {
+        std::numeric_limits<float>::quiet_NaN(),
+        std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity()
+    };
+
+    for (const float invalid_value : invalid_values) {
+        Tensor input(
+            {
+                0.1f, 0.2f, 0.3f, 0.4f,
+                0.5f, invalid_value, 0.7f, 0.8f,
+                0.9f, 1.0f, 1.1f, 1.2f
+            },
+            {3, 4}
+        );
+
+        bool exception_thrown = false;
+
+        try {
+            attention.forward(input);
+        }
+        catch (const std::invalid_argument&) {
+            exception_thrown = true;
+        }
+
+        if (!exception_thrown) {
+            throw std::runtime_error(
+                "SelfAttention accepted a non-finite input value"
+            );
+        }
+    }
+}
+
 int main()
 {
     try {
@@ -337,12 +374,11 @@ int main()
 
         test_invalid_input();
 
+        test_non_finite_input();
+
         test_finite_output();
 
         test_attention_mathematical_correctness();
-
-        test_finite_output();
-
 
         std::cout << "SelfAttention tests passed.\n";
 
