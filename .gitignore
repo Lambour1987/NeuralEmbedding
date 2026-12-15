@@ -12,3 +12,5 @@ VoorbeeldNetwerk.drawio.bkp
 # Tijdelijke Excel-bestanden
 ~$*.xlsx
 .$*.drawio.bkp
+
+/Testing/
