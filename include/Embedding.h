@@ -4,13 +4,14 @@
 #pragma once
 
 #include "Tensor.h"
+#include "Trainable.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
-class Embedding
+class Embedding : public Trainable
 {
 public:
     Embedding(
@@ -19,6 +20,14 @@ public:
         std::uint32_t seed = 42,
         std::optional<int> padding_idx = 0
     );
+
+    // Copy operations.
+    Embedding(const Embedding& other);
+    Embedding& operator=(const Embedding& other);
+
+    // Move operations.
+    Embedding(Embedding&& other); //noexcept;
+    Embedding& operator=(Embedding&& other); //noexcept;
 
     // Convert token IDs into embedding vectors.
     Tensor forward(
@@ -51,6 +60,7 @@ public:
     // Read-only access to parameters and gradients.
     const Tensor& weights() const;
     const Tensor& gradients() const;
+    std::vector<Parameter*> parameters() override;
 
     std::size_t vocabulary_size() const;
     std::size_t embedding_dim() const;
@@ -58,6 +68,7 @@ public:
 private:
     Tensor weights_;
     Tensor gradients_;
+    Parameter weights_parameter_;
 
     std::size_t vocabulary_size_;
     std::size_t embedding_dim_;
@@ -77,4 +88,5 @@ private:
     void initialize_weights(std::uint32_t seed);
     void validate_token_id(int token_id) const;
     void invalidate_forward_cache();
+
 };

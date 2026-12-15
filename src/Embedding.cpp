@@ -39,22 +39,18 @@ Embedding::Embedding(
     std::size_t vocabulary_size,
     std::size_t embedding_dim,
     std::uint32_t seed,
-    std::optional<int> padding_idx
-)
-    : weights_(
-        std::vector<float>(
-            checked_matrix_size(vocabulary_size, embedding_dim),
-            0.0f
-        ),
-        {vocabulary_size, embedding_dim}
-      ),
+    std::optional<int> padding_idx)
+        : weights_(
+          std::vector<float>(
+              checked_matrix_size(vocabulary_size, embedding_dim),
+              0.0f),
+          {vocabulary_size, embedding_dim}),
       gradients_(
-        std::vector<float>(
-            checked_matrix_size(vocabulary_size, embedding_dim),
-            0.0f
-        ),
-        {vocabulary_size, embedding_dim}
-      ),
+          std::vector<float>(
+              checked_matrix_size(vocabulary_size, embedding_dim),
+              0.0f),
+          {vocabulary_size, embedding_dim}),
+      weights_parameter_{"embedding.weights", &weights_, &gradients_},
       vocabulary_size_(vocabulary_size),
       embedding_dim_(embedding_dim),
       padding_idx_(padding_idx)
@@ -65,6 +61,100 @@ Embedding::Embedding(
     }
 
     initialize_weights(seed);
+}
+
+Embedding::Embedding(const Embedding& other)
+    : weights_(other.weights_),
+      gradients_(other.gradients_),
+      weights_parameter_{"embedding.weights", &weights_, &gradients_},
+      vocabulary_size_(other.vocabulary_size_),
+      embedding_dim_(other.embedding_dim_),
+      padding_idx_(other.padding_idx_),
+      input_cache_(other.input_cache_),
+      cached_batch_size_(other.cached_batch_size_),
+      cached_sequence_length_(other.cached_sequence_length_),
+      forward_cache_valid_(other.forward_cache_valid_),
+      cached_single_sequence_(other.cached_single_sequence_)
+{
+}
+Embedding& Embedding::operator=(const Embedding& other)
+{
+    if (this == &other)
+    {
+        return *this;
+    }
+
+    Tensor copied_weights(other.weights_);
+    Tensor copied_gradients(other.gradients_);
+    std::vector<int> copied_input_cache(other.input_cache_);
+
+    weights_ = std::move(copied_weights);
+    gradients_ = std::move(copied_gradients);
+
+    vocabulary_size_ = other.vocabulary_size_;
+    embedding_dim_ = other.embedding_dim_;
+    padding_idx_ = other.padding_idx_;
+
+    input_cache_ = std::move(copied_input_cache);
+    cached_batch_size_ = other.cached_batch_size_;
+    cached_sequence_length_ = other.cached_sequence_length_;
+    forward_cache_valid_ = other.forward_cache_valid_;
+    cached_single_sequence_ = other.cached_single_sequence_;
+
+    return *this;
+}
+
+Embedding::Embedding(Embedding&& other) //noexcept
+    : weights_(std::move(other.weights_)),
+      gradients_(std::move(other.gradients_)),
+      weights_parameter_{"embedding.weights", &weights_, &gradients_},
+      vocabulary_size_(other.vocabulary_size_),
+      embedding_dim_(other.embedding_dim_),
+      padding_idx_(std::move(other.padding_idx_)),
+      input_cache_(std::move(other.input_cache_)),
+      cached_batch_size_(other.cached_batch_size_),
+      cached_sequence_length_(other.cached_sequence_length_),
+      forward_cache_valid_(other.forward_cache_valid_),
+      cached_single_sequence_(other.cached_single_sequence_)
+{
+    other.vocabulary_size_ = 0;
+    other.embedding_dim_ = 0;
+    other.padding_idx_.reset();
+    other.cached_batch_size_ = 0;
+    other.cached_sequence_length_ = 0;
+    other.forward_cache_valid_ = false;
+    other.cached_single_sequence_ = false;
+}
+
+Embedding& Embedding::operator=(Embedding&& other) //noexcept
+{
+    if (this == &other)
+    {
+        return *this;
+    }
+
+    weights_ = std::move(other.weights_);
+    gradients_ = std::move(other.gradients_);
+
+    vocabulary_size_ = other.vocabulary_size_;
+    embedding_dim_ = other.embedding_dim_;
+    padding_idx_ = std::move(other.padding_idx_);
+
+    input_cache_ = std::move(other.input_cache_);
+    cached_batch_size_ = other.cached_batch_size_;
+    cached_sequence_length_ = other.cached_sequence_length_;
+    forward_cache_valid_ = other.forward_cache_valid_;
+    cached_single_sequence_ = other.cached_single_sequence_;
+
+    other.vocabulary_size_ = 0;
+    other.embedding_dim_ = 0;
+    other.padding_idx_.reset();
+    other.cached_batch_size_ = 0;
+    other.cached_sequence_length_ = 0;
+    other.forward_cache_valid_ = false;
+    other.cached_single_sequence_ = false;
+
+    return *this;
 }
 
 void Embedding::initialize_weights(std::uint32_t seed)
@@ -464,4 +554,9 @@ std::size_t Embedding::vocabulary_size() const
 std::size_t Embedding::embedding_dim() const
 {
     return embedding_dim_;
+}
+
+std::vector<Parameter*> Embedding::parameters()
+{
+    return {&weights_parameter_};
 }

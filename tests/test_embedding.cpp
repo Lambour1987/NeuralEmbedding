@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <vector>
 #include <limits>
+#include <utility>
 
 void check(bool condition, const char* message)
 {
@@ -749,6 +750,261 @@ int main()
             embedding.gradients().data() == previous_gradients,
             "Failed backward pass modified existing gradients."
         );
+    }
+
+        // Trainable parameter access
+    {
+        Embedding embedding(10, 4);
+
+        const std::vector<Parameter*> parameters =
+            embedding.parameters();
+
+        check(
+            parameters.size() == 1,
+            "Embedding should expose exactly one parameter."
+        );
+
+        check(
+            parameters[0] != nullptr,
+            "Embedding parameter should not be null."
+        );
+
+        check(
+            parameters[0]->name == "embedding.weights",
+            "Embedding parameter name incorrect."
+        );
+
+        check(
+            parameters[0]->value == &embedding.weights(),
+            "Parameter should reference embedding weights."
+        );
+
+        check(
+            parameters[0]->gradient == &embedding.gradients(),
+            "Parameter should reference embedding gradients."
+        );
+
+        parameters[0]->validate();
+    }
+
+        // Copy constructor
+    {
+        Embedding original(10, 4, 42, std::nullopt);
+        Embedding copied(original);
+
+        check(
+            copied.weights().data() == original.weights().data(),
+            "Copy constructor should copy weights."
+        );
+
+        check(
+            copied.gradients().data() == original.gradients().data(),
+            "Copy constructor should copy gradients."
+        );
+
+        const auto parameters = copied.parameters();
+
+        check(parameters.size() == 1,
+            "Copied embedding should expose one parameter.");
+
+        check(parameters[0]->name == "embedding.weights",
+            "Copied parameter name incorrect.");
+
+        check(parameters[0]->value == &copied.weights(),
+            "Copied parameter should reference copied weights.");
+
+        check(parameters[0]->gradient == &copied.gradients(),
+            "Copied parameter should reference copied gradients.");
+
+        parameters[0]->validate();
+
+        // Changing the copy must not change the original.
+        std::vector<float> changed_weights = copied.weights().data();
+        changed_weights[0] += 1.0f;
+
+        copied.apply_parameter_update(
+            Tensor(std::move(changed_weights), {10, 4})
+        );
+
+        check(
+            copied.weights().data() != original.weights().data(),
+            "Changing copied weights should not affect the original."
+        );
+    }
+
+    // Copy assignment
+    {
+        Embedding original(10, 4, 42, std::nullopt);
+        Embedding assigned(5, 2, 123, std::nullopt);
+
+        assigned = original;
+
+        check(
+            assigned.weights().data() == original.weights().data(),
+            "Copy assignment should copy weights."
+        );
+
+        check(
+            assigned.vocabulary_size() == original.vocabulary_size(),
+            "Copy assignment should copy vocabulary size."
+        );
+
+        check(
+            assigned.embedding_dim() == original.embedding_dim(),
+            "Copy assignment should copy embedding dimension."
+        );
+
+        const auto parameters = assigned.parameters();
+
+        check(parameters[0]->value == &assigned.weights(),
+            "Copy assignment parameter should reference target weights.");
+
+        check(parameters[0]->gradient == &assigned.gradients(),
+            "Copy assignment parameter should reference target gradients.");
+
+        parameters[0]->validate();
+
+        // Self-copy assignment.
+        assigned = assigned;
+
+        check(
+            assigned.parameters()[0]->value == &assigned.weights(),
+            "Self-copy assignment corrupted parameter pointers."
+        );
+    }
+
+    // Move constructor
+    {
+        Embedding original(10, 4, 42, std::nullopt);
+
+        Embedding moved(std::move(original));
+
+        const auto parameters = moved.parameters();
+
+        check(
+            parameters.size() == 1,
+            "Moved embedding should expose one parameter."
+        );
+
+        check(
+            parameters[0]->value == &moved.weights(),
+            "Move constructor parameter should reference moved weights."
+        );
+
+        check(
+            parameters[0]->gradient == &moved.gradients(),
+            "Move constructor parameter should reference moved gradients."
+        );
+
+        parameters[0]->validate();
+
+        check(
+            moved.vocabulary_size() == 10 &&
+            moved.embedding_dim() == 4,
+            "Move constructor should preserve dimensions."
+        );
+    }
+
+    // Move assignment
+    {
+        Embedding original(10, 4, 42, std::nullopt);
+        Embedding moved(5, 2, 123, std::nullopt);
+
+        moved = std::move(original);
+
+        const auto parameters = moved.parameters();
+
+        check(
+            parameters.size() == 1,
+            "Move-assigned embedding should expose one parameter."
+        );
+
+        check(
+            parameters[0]->value == &moved.weights(),
+            "Move assignment parameter should reference target weights."
+        );
+
+        check(
+            parameters[0]->gradient == &moved.gradients(),
+            "Move assignment parameter should reference target gradients."
+        );
+
+        parameters[0]->validate();
+
+        check(
+            moved.vocabulary_size() == 10 &&
+            moved.embedding_dim() == 4,
+            "Move assignment should preserve dimensions."
+        );
+
+        // Self-move assignment.
+        moved = std::move(moved);
+
+        check(
+            moved.parameters()[0]->value == &moved.weights(),
+            "Self-move assignment corrupted parameter pointers."
+        );
+
+        moved.parameters()[0]->validate();
+    }
+
+    // Copy constructor preserves the forward cache.
+    {
+        Embedding original(8, 3);
+
+        const std::vector<int> input = {1, 2, 1};
+        original.forward(input);
+
+        Embedding copied(original);
+
+        const std::vector<float> upstream_gradient = {
+            1.0f, 1.0f, 1.0f,
+            2.0f, 2.0f, 2.0f,
+            3.0f, 3.0f, 3.0f
+        };
+
+        copied.backward(
+            Tensor(upstream_gradient, {3, 3})
+        );
+
+        const auto& gradients = copied.gradients().data();
+
+        check(gradients[3] == 4.0f,
+            "Copied embedding should preserve cached input for backward.");
+
+        check(gradients[6] == 2.0f,
+            "Copied embedding should accumulate gradients for repeated tokens.");
+
+        check(original.gradients().data()[3] == 0.0f,
+            "Backward on copied embedding must not modify original gradients.");
+    }
+
+    // Move constructor preserves the forward cache.
+    {
+        Embedding original(8, 3);
+
+        const std::vector<int> input = {1, 2, 1};
+        original.forward(input);
+
+        Embedding moved(std::move(original));
+
+        const std::vector<float> upstream_gradient = {
+            1.0f, 1.0f, 1.0f,
+            2.0f, 2.0f, 2.0f,
+            3.0f, 3.0f, 3.0f
+        };
+
+        moved.backward(
+            Tensor(upstream_gradient, {3, 3})
+        );
+
+        const auto& gradients = moved.gradients().data();
+
+        check(gradients[3] == 4.0f,
+            "Moved embedding should preserve cached input for backward.");
+
+        check(gradients[6] == 2.0f,
+            "Moved embedding should accumulate gradients for repeated tokens.");
     }
 
     return 0;

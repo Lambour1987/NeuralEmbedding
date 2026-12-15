@@ -411,3 +411,17 @@ add_engine_test(
     LINK_ENGINE
     ENABLE_WARNINGS
 )
+
+add_engine_test(
+    test_parameter
+    ParameterTests
+    tests/test_parameter.cpp
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_trainable
+    TrainableTests
+    tests/test_trainable.cpp
+    ENABLE_WARNINGS
+)
