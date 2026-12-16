@@ -560,3 +560,26 @@ std::vector<Parameter*> Embedding::parameters()
 {
     return {&weights_parameter_};
 }
+
+void Embedding::apply_parameter_updates(
+    const std::vector<ParameterUpdate>& updates
+)
+{
+    if (updates.size() != 1)
+    {
+        throw std::invalid_argument(
+            "Embedding expects exactly one parameter update."
+        );
+    }
+
+    if (updates[0].name != weights_parameter_.name)
+    {
+        throw std::invalid_argument(
+            "Unknown embedding parameter update: " + updates[0].name
+        );
+    }
+
+    Tensor updated_weights(updates[0].value);
+
+    apply_parameter_update(std::move(updated_weights));
+}

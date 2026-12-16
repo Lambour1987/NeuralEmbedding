@@ -62,6 +62,10 @@ public:
     const Tensor& gradients() const;
     std::vector<Parameter*> parameters() override;
 
+    void apply_parameter_updates(
+    const std::vector<ParameterUpdate>& updates
+    ) override;
+
     std::size_t vocabulary_size() const;
     std::size_t embedding_dim() const;
 

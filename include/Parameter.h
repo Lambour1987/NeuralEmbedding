@@ -1,7 +1,5 @@
 //15-12-2026
 
-//15-12-2026
-
 #pragma once
 
 #include "Tensor.h"
