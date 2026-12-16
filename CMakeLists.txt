@@ -81,6 +81,7 @@ add_library(neural_engine STATIC
     src/PositionalEncoding.cpp
     src/SelfAttention.cpp
     src/TrainableGradientDescent.cpp
+    src/TrainableAdam.cpp
 )
 
 target_include_directories(neural_engine
@@ -440,4 +441,12 @@ add_engine_test(
         tests/test_trainable_gradient_descent.cpp
         LINK_ENGINE
         ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_trainable_adam
+    TrainableAdamTests
+    tests/test_trainable_adam.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
 )
