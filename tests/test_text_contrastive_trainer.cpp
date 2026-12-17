@@ -272,6 +272,213 @@ namespace
         }
     }
 
+class CountingOptimizer : public TrainableOptimizer
+    {
+    public:
+        void step(Trainable& model) override
+        {
+            ++step_count;
+            optimizer_.step(model);
+        }
+
+        int step_count = 0;
+
+    private:
+        TrainableGradientDescent optimizer_{0.01f};
+    };
+
+    void test_batch_uses_single_optimizer_step()
+    {
+        TextTokenizer tokenizer;
+        Vocabulary vocabulary;
+
+        prepare_vocabulary(tokenizer, vocabulary);
+
+        Embedding embedding(vocabulary.size(), 8, 42, 0);
+        MeanPooling pooling;
+        CountingOptimizer optimizer;
+
+        TextContrastiveTrainer trainer(
+            tokenizer,
+            vocabulary,
+            embedding,
+            pooling,
+            optimizer
+        );
+
+        const std::vector<ContrastiveExample> examples = {
+            {"The cat sits.", "A cat runs.", true},
+            {"The dog runs.", "A dog sits.", false},
+            {"The cat sits.", "The dog runs.", false}
+        };
+
+        const float loss = trainer.train_batch(examples);
+
+        check(
+            std::isfinite(loss) && loss >= 0.0f,
+            "Batch training should return a finite non-negative loss."
+        );
+
+        check(
+            optimizer.step_count == 1,
+            "Batch training should call the optimizer exactly once."
+        );
+    }
+
+    void test_duplicate_batch_matches_single_step()
+    {
+        TextTokenizer tokenizer;
+        Vocabulary vocabulary;
+
+        prepare_vocabulary(tokenizer, vocabulary);
+
+        constexpr std::size_t embedding_dim = 8;
+        constexpr unsigned int seed = 42;
+
+        Embedding single_embedding(
+            vocabulary.size(), embedding_dim, seed, 0
+        );
+
+        Embedding batch_embedding(
+            vocabulary.size(), embedding_dim, seed, 0
+        );
+
+        MeanPooling single_pooling;
+        MeanPooling batch_pooling;
+
+        TrainableGradientDescent single_optimizer(0.01f);
+        TrainableGradientDescent batch_optimizer(0.01f);
+
+        TextContrastiveTrainer single_trainer(
+            tokenizer,
+            vocabulary,
+            single_embedding,
+            single_pooling,
+            single_optimizer
+        );
+
+        TextContrastiveTrainer batch_trainer(
+            tokenizer,
+            vocabulary,
+            batch_embedding,
+            batch_pooling,
+            batch_optimizer
+        );
+
+        const float single_loss = single_trainer.train_step(
+            "The cat sits.",
+            "The dog runs.",
+            true
+        );
+
+        const std::vector<ContrastiveExample> examples = {
+            {"The cat sits.", "The dog runs.", true},
+            {"The cat sits.", "The dog runs.", true}
+        };
+
+        const float batch_loss = batch_trainer.train_batch(examples);
+
+        check(
+            std::abs(single_loss - batch_loss) < 1e-6f,
+            "Duplicate batch loss should match single-step loss."
+        );
+
+        const std::vector<float>& single_weights =
+            single_embedding.weights().data();
+
+        const std::vector<float>& batch_weights =
+            batch_embedding.weights().data();
+
+        check(
+            single_weights.size() == batch_weights.size(),
+            "Embedding weight counts should match."
+        );
+
+        for (std::size_t i = 0; i < single_weights.size(); ++i)
+        {
+            check(
+                std::abs(single_weights[i] - batch_weights[i]) < 1e-6f,
+                "Duplicate batch should produce the same weight update as one example."
+            );
+        }
+    }
+
+    void test_empty_batch_is_rejected()
+    {
+        TextTokenizer tokenizer;
+        Vocabulary vocabulary;
+
+        prepare_vocabulary(tokenizer, vocabulary);
+
+        Embedding embedding(vocabulary.size(), 8, 42, 0);
+        MeanPooling pooling;
+        TrainableGradientDescent optimizer(0.01f);
+
+        TextContrastiveTrainer trainer(
+            tokenizer,
+            vocabulary,
+            embedding,
+            pooling,
+            optimizer
+        );
+
+        bool exception_thrown = false;
+
+        try
+        {
+            trainer.train_batch({});
+        }
+        catch (const std::invalid_argument&)
+        {
+            exception_thrown = true;
+        }
+
+        check(
+            exception_thrown,
+            "Trainer should reject an empty batch."
+        );
+    }
+
+    void test_empty_text_in_batch_is_rejected()
+    {
+        TextTokenizer tokenizer;
+        Vocabulary vocabulary;
+
+        prepare_vocabulary(tokenizer, vocabulary);
+
+        Embedding embedding(vocabulary.size(), 8, 42, 0);
+        MeanPooling pooling;
+        TrainableGradientDescent optimizer(0.01f);
+
+        TextContrastiveTrainer trainer(
+            tokenizer,
+            vocabulary,
+            embedding,
+            pooling,
+            optimizer
+        );
+
+        const std::vector<ContrastiveExample> examples = {
+            {"The cat sits.", "The dog runs.", true},
+            {"", "The cat sits.", false}
+        };
+
+        bool exception_thrown = false;
+
+        try
+        {
+            trainer.train_batch(examples);
+        }
+        catch (const std::invalid_argument&)
+        {
+            exception_thrown = true;
+        }
+
+        check(
+            exception_thrown,
+            "Trainer should reject an empty text inside a batch."
+        );
+    }
 
 }
 
@@ -285,6 +492,9 @@ int main()
         test_empty_text_is_rejected();
         test_embedding_weights_are_updated();
         test_padding_embedding_remains_zero();
+        test_duplicate_batch_matches_single_step();
+        test_empty_batch_is_rejected();
+        test_empty_text_in_batch_is_rejected();
 
         std::cout << "All TextContrastiveTrainer tests passed.\n";
         return 0;

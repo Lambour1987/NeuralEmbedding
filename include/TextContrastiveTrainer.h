@@ -10,6 +10,14 @@
 #include "TrainableOptimizer.h"
 
 #include <string>
+#include <vector>
+
+struct ContrastiveExample
+{
+    std::string first_text;
+    std::string second_text;
+    bool similar;
+};
 
 class TextContrastiveTrainer
 {
@@ -29,10 +37,21 @@ public:
         float margin = 1.0f
     );
 
+    float train_batch(
+        const std::vector<ContrastiveExample>& examples,
+        float margin = 1.0f
+    );
+
 private:
     TextTokenizer& tokenizer_;
     Vocabulary& vocabulary_;
     Embedding& embedding_;
     MeanPooling& pooling_;
     TrainableOptimizer& optimizer_;
+
+    float process_example(
+        const ContrastiveExample& example,
+        float margin,
+        float gradient_scale
+    );
 };
