@@ -82,6 +82,8 @@ add_library(neural_engine STATIC
     src/SelfAttention.cpp
     src/TrainableGradientDescent.cpp
     src/TrainableAdam.cpp
+    src/MeanPooling.cpp
+    src/TextContrastiveTrainer.cpp
 )
 
 target_include_directories(neural_engine
@@ -447,6 +449,30 @@ add_engine_test(
     test_trainable_adam
     TrainableAdamTests
     tests/test_trainable_adam.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_mean_pooling
+    MeanPoolingTests
+    tests/test_mean_pooling.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_text_embedding_pipeline
+    TextEmbeddingPipelineTests
+    tests/test_text_embedding_pipeline.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_text_contrastive_trainer
+    TextContrastiveTrainerTests
+    tests/test_text_contrastive_trainer.cpp
     LINK_ENGINE
     ENABLE_WARNINGS
 )
