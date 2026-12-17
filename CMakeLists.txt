@@ -494,3 +494,11 @@ add_engine_test(
     LINK_ENGINE
     ENABLE_WARNINGS
 )
+
+add_engine_test(
+    test_contrastive_training_integration
+    ContrastiveTrainingIntegrationTests
+    tests/test_contrastive_training_integration.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
