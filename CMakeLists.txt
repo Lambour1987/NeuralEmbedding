@@ -84,6 +84,7 @@ add_library(neural_engine STATIC
     src/TrainableAdam.cpp
     src/MeanPooling.cpp
     src/TextContrastiveTrainer.cpp
+    src/ContrastiveDataset.cpp
 )
 
 target_include_directories(neural_engine
@@ -473,6 +474,14 @@ add_engine_test(
     test_text_contrastive_trainer
     TextContrastiveTrainerTests
     tests/test_text_contrastive_trainer.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_contrastive_dataset
+    ContrastiveDatasetTests
+    tests/test_contrastive_dataset.cpp
     LINK_ENGINE
     ENABLE_WARNINGS
 )
