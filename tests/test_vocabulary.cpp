@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <sstream>
 
 void check(bool condition, const char* message)
 {
@@ -130,6 +131,25 @@ int main()
     check(loadedVocabulary.isFrozen(),
           "Loaded frozen state incorrect.");
 
+      // Stream save and load
+    std::stringstream stream;
+
+    vocabulary.save(stream);
+
+    Vocabulary streamLoadedVocabulary;
+    streamLoadedVocabulary.load(stream);
+
+    check(streamLoadedVocabulary.size() == vocabulary.size(),
+          "Stream-loaded vocabulary size incorrect.");
+
+    check(streamLoadedVocabulary.getId("cat") == catId,
+          "Stream-loaded token ID incorrect.");
+
+    check(streamLoadedVocabulary.getToken(dogId) == "dog",
+          "Stream-loaded reverse lookup failed.");
+
+    check(streamLoadedVocabulary.isFrozen(),
+          "Stream-loaded frozen state incorrect.");
     std::remove(filepath.c_str());
 
     std::cout << "All Vocabulary tests passed!\n";

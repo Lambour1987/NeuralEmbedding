@@ -7,6 +7,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <iosfwd>
 
 class Vocabulary
 {
@@ -44,6 +45,9 @@ public:
     // Save and load the vocabulary.
     void save(const std::string& filepath) const;
     void load(const std::string& filepath);
+
+    void save(std::ostream& stream) const;
+    void load(std::istream& stream);
 
 private:
     std::unordered_map<std::string, int> tokenToId_;

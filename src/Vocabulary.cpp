@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <istream>
+#include <ostream>
 
 Vocabulary::Vocabulary()
     : frozen_(false),
@@ -130,24 +132,35 @@ void Vocabulary::save(const std::string& filepath) const
 
     if (!file)
     {
-        throw std::runtime_error("Could not open vocabulary file for writing.");
+        throw std::runtime_error(
+            "Could not open vocabulary file for writing."
+        );
     }
 
-    file << "NEURAL_VOCABULARY_1\n";
-    file << (frozen_ ? 1 : 0) << '\n';
-    file << idToToken_.size() << '\n';
+    save(file);
+}
+
+void Vocabulary::save(std::ostream& stream) const
+{
+    stream << "NEURAL_VOCABULARY_1\n";
+    stream << (frozen_ ? 1 : 0) << '\n';
+    stream << idToToken_.size() << '\n';
 
     for (const std::string& token : idToToken_)
     {
-        file << token.size() << '\n';
-        file.write(token.data(),
-                   static_cast<std::streamsize>(token.size()));
-        file.put('\n');
+        stream << token.size() << '\n';
+        stream.write(
+            token.data(),
+            static_cast<std::streamsize>(token.size())
+        );
+        stream.put('\n');
     }
 
-    if (!file)
+    if (!stream)
     {
-        throw std::runtime_error("Failed to write vocabulary file.");
+        throw std::runtime_error(
+            "Failed to write vocabulary stream."
+        );
     }
 }
 
@@ -157,39 +170,61 @@ void Vocabulary::load(const std::string& filepath)
 
     if (!file)
     {
-        throw std::runtime_error("Could not open vocabulary file for reading.");
+        throw std::runtime_error(
+            "Could not open vocabulary file for reading."
+        );
     }
 
+    load(file);
+}
+
+void Vocabulary::load(std::istream& stream)
+{
     std::string magic;
-    std::getline(file, magic);
+    std::getline(stream, magic);
 
     if (magic != "NEURAL_VOCABULARY_1")
     {
-        throw std::runtime_error("Invalid vocabulary file format.");
+        throw std::runtime_error(
+            "Invalid vocabulary file format."
+        );
     }
 
     int frozenValue = -1;
 
-    if (!(file >> frozenValue) ||
+    if (!(stream >> frozenValue) ||
         (frozenValue != 0 && frozenValue != 1))
     {
-        throw std::runtime_error("Invalid vocabulary frozen state.");
+        throw std::runtime_error(
+            "Invalid vocabulary frozen state."
+        );
     }
 
     std::size_t tokenCount = 0;
 
-    if (!(file >> tokenCount) || tokenCount < 4)
+    if (!(stream >> tokenCount) || tokenCount < 4)
     {
-        throw std::runtime_error("Invalid vocabulary token count.");
+        throw std::runtime_error(
+            "Invalid vocabulary token count."
+        );
     }
 
     if (tokenCount >
-        static_cast<std::size_t>(std::numeric_limits<int>::max()) + 1ULL)
+        static_cast<std::size_t>(
+            std::numeric_limits<int>::max()
+        ) + 1ULL)
     {
-        throw std::runtime_error("Vocabulary contains too many tokens.");
+        throw std::runtime_error(
+            "Vocabulary contains too many tokens."
+        );
     }
 
-    file.get();
+    if (stream.get() != '\n')
+    {
+        throw std::runtime_error(
+            "Invalid vocabulary file delimiter."
+        );
+    }
 
     std::vector<std::string> loadedTokens;
     loadedTokens.reserve(tokenCount);
@@ -201,54 +236,76 @@ void Vocabulary::load(const std::string& filepath)
     {
         std::size_t tokenLength = 0;
 
-        if (!(file >> tokenLength))
+        if (!(stream >> tokenLength))
         {
-            throw std::runtime_error("Invalid token length in vocabulary file.");
+            throw std::runtime_error(
+                "Invalid vocabulary token length."
+            );
         }
 
-        file.get();
+        if (stream.get() != '\n')
+        {
+            throw std::runtime_error(
+                "Invalid vocabulary file delimiter."
+            );
+        }
+
+        if (tokenLength >
+            static_cast<std::size_t>(
+                std::numeric_limits<std::streamsize>::max()
+            ))
+        {
+            throw std::runtime_error(
+                "Token length exceeds maximum stream size."
+            );
+        }
 
         std::string token(tokenLength, '\0');
 
-        file.read(token.data(),
-                  static_cast<std::streamsize>(tokenLength));
+        stream.read(
+            token.data(),
+            static_cast<std::streamsize>(tokenLength)
+        );
 
-        if (!file || file.get() != '\n')
+        if (!stream || stream.get() != '\n')
         {
-            throw std::runtime_error("Incomplete token in vocabulary file.");
+            throw std::runtime_error(
+                "Incomplete token in vocabulary file."
+            );
         }
 
         if (token.empty() ||
-            !loadedTokenToId.emplace(token, static_cast<int>(i)).second)
+            !loadedTokenToId.emplace(
+                token,
+                static_cast<int>(i)
+            ).second)
         {
-            throw std::runtime_error("Empty or duplicate token in vocabulary.");
+            throw std::runtime_error(
+                "Empty or duplicate token in vocabulary."
+            );
         }
 
         loadedTokens.push_back(std::move(token));
     }
 
-    const auto checkSpecialToken =
-        [&loadedTokens](std::size_t id, const std::string& expected)
-        {
-            return loadedTokens[id] == expected;
-        };
-
-    if (!checkSpecialToken(0, "<PAD>") ||
-        !checkSpecialToken(1, "<UNK>") ||
-        !checkSpecialToken(2, "<BOS>") ||
-        !checkSpecialToken(3, "<EOS>"))
+    if (loadedTokens[0] != "<PAD>" ||
+        loadedTokens[1] != "<UNK>" ||
+        loadedTokens[2] != "<BOS>" ||
+        loadedTokens[3] != "<EOS>")
     {
-        throw std::runtime_error("Vocabulary special tokens are invalid.");
+        throw std::runtime_error(
+            "Vocabulary special tokens are invalid."
+        );
     }
 
-    std::string trailingData;
-
-    if (file.get() != EOF)
+    if (stream.peek() != std::char_traits<char>::eof())
     {
-        throw std::runtime_error("Unexpected trailing data in vocabulary file.");
+        throw std::runtime_error(
+            "Unexpected trailing data in vocabulary file."
+        );
     }
 
-    // Only replace the current vocabulary after complete validation.
+    // Replace current vocabulary only after complete validation.
     idToToken_ = std::move(loadedTokens);
     tokenToId_ = std::move(loadedTokenToId);
     frozen_ = (frozenValue == 1);

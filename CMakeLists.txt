@@ -87,6 +87,7 @@ add_library(neural_engine STATIC
     src/ContrastiveDataset.cpp
     src/ContrastiveDatasetLoader.cpp
     src/ContrastiveTrainingLoop.cpp
+    src/EmbeddingModelSerializer.cpp
 )
 
 target_include_directories(neural_engine
@@ -508,6 +509,14 @@ add_engine_test(
     test_contrastive_training_loop
     ContrastiveTrainingLoopTests
     tests/test_contrastive_training_loop.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_embedding_model_serializer
+    EmbeddingModelSerializerTests
+    tests/test_embedding_model_serializer.cpp
     LINK_ENGINE
     ENABLE_WARNINGS
 )
