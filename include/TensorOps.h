@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
-
+#include <cmath>
 
 inline Tensor add(const Tensor& a, const Tensor& b)
 {
@@ -132,3 +132,45 @@ inline Tensor matmul(const Tensor& a, const Tensor& b)
     return Tensor(std::move(result), {rowsA, colsB});
 }
 
+inline float cosine_similarity(const Tensor& a, const Tensor& b)
+{
+    if (a.shape().size() != 1 || b.shape().size() != 1) {
+        throw std::invalid_argument(
+            "cosine_similarity requires two 1D tensors"
+        );
+    }
+
+    if (a.shape() != b.shape()) {
+        throw std::invalid_argument(
+            "cosine_similarity requires vectors with equal sizes"
+        );
+    }
+
+    if (a.size() == 0) {
+        throw std::invalid_argument(
+            "cosine_similarity does not accept empty vectors"
+        );
+    }
+
+    float dotProduct = 0.0f;
+    float squaredNormA = 0.0f;
+    float squaredNormB = 0.0f;
+
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        const float valueA = a.data()[i];
+        const float valueB = b.data()[i];
+
+        dotProduct += valueA * valueB;
+        squaredNormA += valueA * valueA;
+        squaredNormB += valueB * valueB;
+    }
+
+    if (squaredNormA == 0.0f || squaredNormB == 0.0f) {
+        throw std::invalid_argument(
+            "cosine_similarity does not accept zero vectors"
+        );
+    }
+
+    return dotProduct /
+        (std::sqrt(squaredNormA) * std::sqrt(squaredNormB));
+}

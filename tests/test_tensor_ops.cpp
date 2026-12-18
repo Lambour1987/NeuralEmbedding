@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+
 namespace
 {
     int testsPassed = 0;
@@ -141,6 +142,8 @@ namespace
         check(caught, "matmul rejects incompatible dimensions");
     }
 
+
+
     void testTranspose()
     {
         Tensor a({1, 2, 3, 4, 5, 6}, {2, 3});
@@ -167,6 +170,8 @@ namespace
 
         check(caught, "transpose rejects non-2D tensors");
     }
+
+    
     
     
     void testMatmulKnownValues()
@@ -195,7 +200,79 @@ namespace
               "matmul calculates bottom-right value");
     }
 
+    void testCosineSimilarity()
+    {
+        Tensor a({1.0f, 0.0f}, {2});
+        Tensor b({1.0f, 0.0f}, {2});
 
+        check(
+            approximatelyEqual(cosine_similarity(a, b), 1.0f),
+            "cosine similarity returns 1 for identical vectors"
+        );
+
+        Tensor c({0.0f, 1.0f}, {2});
+
+        check(
+            approximatelyEqual(cosine_similarity(a, c), 0.0f),
+            "cosine similarity returns 0 for orthogonal vectors"
+        );
+
+        Tensor d({-1.0f, 0.0f}, {2});
+
+        check(
+            approximatelyEqual(cosine_similarity(a, d), -1.0f),
+            "cosine similarity returns -1 for opposite vectors"
+        );
+
+        Tensor e({2.0f, 0.0f}, {2});
+
+        check(
+            approximatelyEqual(cosine_similarity(a, e), 1.0f),
+            "cosine similarity handles different vector magnitudes"
+        );
+
+        bool caught = false;
+
+        try
+        {
+            Tensor zero({0.0f, 0.0f}, {2});
+            (void)cosine_similarity(a, zero);
+        }
+        catch (const std::invalid_argument&)
+        {
+            caught = true;
+        }
+
+        check(caught, "cosine similarity rejects zero vectors");
+
+        caught = false;
+
+        try
+        {
+            Tensor wrongSize({1.0f, 2.0f, 3.0f}, {3});
+            (void)cosine_similarity(a, wrongSize);
+        }
+        catch (const std::invalid_argument&)
+        {
+            caught = true;
+        }
+
+        check(caught, "cosine similarity rejects different vector sizes");
+
+        caught = false;
+
+        try
+        {
+            Tensor matrix({1.0f, 2.0f, 3.0f, 4.0f}, {2, 2});
+            (void)cosine_similarity(matrix, matrix);
+        }
+        catch (const std::invalid_argument&)
+        {
+            caught = true;
+        }
+
+        check(caught, "cosine similarity rejects matrices");
+    }
 }
 
 int main()
@@ -208,6 +285,7 @@ int main()
     testMatmul();
     testTranspose();
     testMatmulKnownValues();
+    testCosineSimilarity();
 
     std::cout << "\nPassed: " << testsPassed
               << " | Failed: " << testsFailed << '\n';
