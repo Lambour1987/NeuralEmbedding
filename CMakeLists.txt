@@ -86,6 +86,7 @@ add_library(neural_engine STATIC
     src/TextContrastiveTrainer.cpp
     src/ContrastiveDataset.cpp
     src/ContrastiveDatasetLoader.cpp
+    src/ContrastiveTrainingLoop.cpp
 )
 
 target_include_directories(neural_engine
@@ -499,6 +500,14 @@ add_engine_test(
     test_contrastive_training_integration
     ContrastiveTrainingIntegrationTests
     tests/test_contrastive_training_integration.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_contrastive_training_loop
+    ContrastiveTrainingLoopTests
+    tests/test_contrastive_training_loop.cpp
     LINK_ENGINE
     ENABLE_WARNINGS
 )
