@@ -1,19 +1,16 @@
-//17-12-2026
-
-
 #include "ContrastiveDatasetLoader.h"
 #include "TextContrastiveTrainer.h"
 #include "TrainableGradientDescent.h"
 #include "ContrastiveTrainingLoop.h"
-#include "TensorOps.h"
 #include "EmbeddingModelSerializer.h"
+#include "TensorOps.h"
 
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <sstream>
 #include <string>
 #include <vector>
-#include <cstdio>
 
 Tensor create_sentence_embedding(
     const std::string& text,

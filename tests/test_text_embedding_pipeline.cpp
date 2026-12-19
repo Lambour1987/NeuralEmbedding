@@ -123,8 +123,6 @@ namespace
             );
         }
     }
-}
-
 
     void test_sentence_gradient_to_embedding_gradients()
     {
@@ -263,7 +261,7 @@ namespace
             );
         }
     }
-
+}
 
 int main()
 {
