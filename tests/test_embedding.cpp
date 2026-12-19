@@ -346,6 +346,51 @@ int main()
             "Unused token should have zero gradients.");
     }
 
+            // Backward pass: batch gradients are assigned to correct token rows
+    {
+        Embedding embedding(10, 2, 42, std::nullopt);
+
+        const std::vector<std::vector<int>> batch = {
+            {2, 5},
+            {2, 3}
+        };
+
+        embedding.forward(batch);
+
+        Tensor output_gradients(
+            {
+                1.0f, 2.0f,  // Token 2, sequence 1
+                3.0f, 4.0f,  // Token 5, sequence 1
+                5.0f, 6.0f,  // Token 2, sequence 2
+                7.0f, 8.0f   // Token 3, sequence 2
+            },
+            {2, 2, 2}
+        );
+
+        embedding.backward(output_gradients);
+
+        const auto& gradients = embedding.gradients().data();
+
+        // Token 2 appears in both sequences: [1, 2] + [5, 6] = [6, 8]
+        check_close(gradients[4], 6.0f,
+            "Batch token 2 gradient dimension 0 incorrect.");
+        check_close(gradients[5], 8.0f,
+            "Batch token 2 gradient dimension 1 incorrect.");
+
+        // Token 5 appears once.
+        check_close(gradients[10], 3.0f,
+            "Batch token 5 gradient dimension 0 incorrect.");
+        check_close(gradients[11], 4.0f,
+            "Batch token 5 gradient dimension 1 incorrect.");
+
+        // Token 3 appears once.
+        check_close(gradients[6], 7.0f,
+            "Batch token 3 gradient dimension 0 incorrect.");
+        check_close(gradients[7], 8.0f,
+            "Batch token 3 gradient dimension 1 incorrect.");
+    }
+
+
         // Backward pass: repeated tokens accumulate gradients
     {
         Embedding embedding(10, 2, 42, std::nullopt);
