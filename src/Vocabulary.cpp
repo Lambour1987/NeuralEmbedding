@@ -9,6 +9,7 @@
 #include <utility>
 #include <istream>
 #include <ostream>
+#include <limits>
 
 Vocabulary::Vocabulary()
     : frozen_(false),

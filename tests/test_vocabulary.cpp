@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <sstream>
+#include <fstream>
 
 void check(bool condition, const char* message)
 {
@@ -152,7 +153,63 @@ int main()
           "Stream-loaded frozen state incorrect.");
     std::remove(filepath.c_str());
 
-    std::cout << "All Vocabulary tests passed!\n";
+      // Corrupted vocabulary file: incomplete token data
+    const std::string corruptedFilepath = "test_vocabulary_corrupted.tmp";
+
+      {
+      std::ofstream corruptedFile(
+            corruptedFilepath,
+            std::ios::binary
+      );
+
+          corruptedFile
+            << "NEURAL_VOCABULARY_1\n"
+            << "1\n"
+            << "5\n"
+            << "5\n"
+            << "<PAD>\n"
+            << "5\n"
+            << "<UNK>\n"
+            << "5\n"
+            << "<BOS>\n"
+            << "5\n"
+            << "<EOS>\n"
+            << "10\n"
+            << "cat";
+      }
+
+      Vocabulary protectedVocabulary;
+      protectedVocabulary.addToken("original");
+
+      bool corruptedFileRejected = false;
+
+      try
+      {
+            protectedVocabulary.load(corruptedFilepath);
+      }
+            catch (const std::runtime_error&)
+      {
+            corruptedFileRejected = true;
+      }
+
+      check(
+      corruptedFileRejected,
+      "Incomplete vocabulary data should be rejected."
+      );
+
+      check(
+      protectedVocabulary.getId("original") == 4,
+      "Failed loading should preserve the existing vocabulary."
+      );
+
+      check(
+      protectedVocabulary.size() == 5,
+      "Failed loading should not change vocabulary size."
+      );
+
+      std::remove(corruptedFilepath.c_str());
+
+      std::cout << "All Vocabulary tests passed!\n";
 
     return 0;
 }
