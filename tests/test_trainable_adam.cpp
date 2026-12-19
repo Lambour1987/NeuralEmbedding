@@ -289,6 +289,57 @@ void test_adam_state_restore()
     ) < tolerance);
 }
 
+void test_adam_state_restore_with_changed_gradients()
+{
+    AdamTestModel original_model;
+    AdamTestModel restored_model;
+
+    TrainableAdam original_optimizer;
+    TrainableAdam temporary_optimizer;
+    TrainableAdam restored_optimizer;
+
+    // Eerste stap met dezelfde gradients.
+    original_optimizer.step(original_model);
+    temporary_optimizer.step(restored_model);
+
+    // Bewaar en herstel de optimizer-state.
+    const TrainableAdamState saved_state =
+        original_optimizer.get_state();
+
+    restored_optimizer.set_state(saved_state);
+
+    // Verander de gradients van beide modellen op dezelfde manier.
+    const Tensor changed_gradients(
+        {0.35f, 0.15f},
+        {2}
+    );
+
+    original_model.set_weight_gradients(changed_gradients);
+    restored_model.set_weight_gradients(changed_gradients);
+
+    // Beide optimizers moeten nu identiek verder trainen.
+    original_optimizer.step(original_model);
+    restored_optimizer.step(restored_model);
+
+    assert(original_optimizer.time_step() == 2);
+    assert(restored_optimizer.time_step() == 2);
+
+    constexpr float tolerance = 1e-6f;
+
+    for (std::size_t i = 0; i < 2; ++i)
+    {
+        assert(std::fabs(
+            original_model.weights().data()[i] -
+            restored_model.weights().data()[i]
+        ) < tolerance);
+    }
+
+    assert(std::fabs(
+        original_model.bias().data()[0] -
+        restored_model.bias().data()[0]
+    ) < tolerance);
+}
+
 
 void test_adam_rejects_invalid_state()
 {
@@ -580,6 +631,7 @@ int main()
     test_weight_decay_effect();
     test_adamw_exact_update();
     test_adam_state_restore();
+    test_adam_state_restore_with_changed_gradients();
     test_adam_rejects_incomplete_state();
     test_adam_rejects_negative_second_moment();
     test_adam_rejects_invalid_state();
@@ -588,7 +640,7 @@ int main()
     test_adam_rejects_nan_gradient();
     test_adam_rejects_infinite_gradient();
     test_adam_rejects_empty_model();
-
+    
     std::cout << "TrainableAdam test fixture initialized successfully.\n";
 
     return 0;
