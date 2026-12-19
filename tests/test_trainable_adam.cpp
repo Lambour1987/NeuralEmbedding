@@ -580,6 +580,81 @@ void test_adam_rejects_infinite_gradient()
     assert(std::fabs(model.weights().data()[0] - 1.0f) < 1e-6f);
     assert(std::fabs(model.weights().data()[1] - 2.0f) < 1e-6f);
 }
+void test_adam_failed_step_preserves_existing_state()
+{
+    AdamTestModel model;
+    TrainableAdam optimizer;
+
+    // Eerste stap moet succesvol zijn.
+    optimizer.step(model);
+
+    const Tensor weights_before = model.weights();
+    const Tensor bias_before = model.bias();
+    const TrainableAdamState state_before =
+        optimizer.get_state();
+
+    assert(optimizer.time_step() == 1);
+
+    // Maak de volgende stap ongeldig.
+    model.set_weight_gradients(
+        Tensor(
+            {std::numeric_limits<float>::quiet_NaN(), 0.2f},
+            {2}
+        )
+    );
+
+    bool exception_thrown = false;
+
+    try
+    {
+        optimizer.step(model);
+    }
+    catch (const std::overflow_error&)
+    {
+        exception_thrown = true;
+    }
+
+    assert(exception_thrown);
+
+    // Modelparameters mogen niet veranderd zijn.
+    for (std::size_t i = 0; i < weights_before.size(); ++i)
+    {
+        assert(std::fabs(
+            model.weights().data()[i] -
+            weights_before.data()[i]
+        ) < 1e-6f);
+    }
+
+    assert(std::fabs(
+        model.bias().data()[0] -
+        bias_before.data()[0]
+    ) < 1e-6f);
+
+    // Optimizer-state moet exact behouden blijven.
+    const TrainableAdamState state_after =
+        optimizer.get_state();
+
+    assert(state_after.initialized);
+    assert(state_after.time_step == state_before.time_step);
+    assert(state_after.parameter_names == state_before.parameter_names);
+    assert(state_after.parameter_shapes == state_before.parameter_shapes);
+
+    for (std::size_t p = 0; p < state_before.first_moments.size(); ++p)
+    {
+        for (std::size_t i = 0; i < state_before.first_moments[p].size(); ++i)
+        {
+            assert(
+                state_after.first_moments[p].data()[i] ==
+                state_before.first_moments[p].data()[i]
+            );
+
+            assert(
+                state_after.second_moments[p].data()[i] ==
+                state_before.second_moments[p].data()[i]
+            );
+        }
+    }
+}
 
 
 class EmptyTrainableModel : public Trainable {
@@ -639,6 +714,7 @@ int main()
     test_adam_rejects_mismatched_model_state();
     test_adam_rejects_nan_gradient();
     test_adam_rejects_infinite_gradient();
+    test_adam_failed_step_preserves_existing_state();
     test_adam_rejects_empty_model();
     
     std::cout << "TrainableAdam test fixture initialized successfully.\n";
