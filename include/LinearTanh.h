@@ -18,12 +18,17 @@ public:
     }
 
         Tensor forward(const Tensor& input) const {
-        input_cache_ = input;
+        Tensor next_input_cache = input;
 
-        linear_output_cache_ = linear_.forward(input);
-        activation_output_cache_ = tanh_activation(
-            linear_output_cache_.value()
+        Tensor next_linear_output = linear_.forward(input);
+
+        Tensor next_activation_output = tanh_activation(
+            next_linear_output
         );
+
+        input_cache_ = std::move(next_input_cache);
+        linear_output_cache_ = std::move(next_linear_output);
+        activation_output_cache_ = std::move(next_activation_output);
 
         return activation_output_cache_.value();
     }

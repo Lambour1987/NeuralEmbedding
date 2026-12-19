@@ -21,12 +21,16 @@ public:
     }
 
     Tensor forward(const Tensor& input) const {
-        input_cache_ = input;
+        Tensor next_input_cache = input;
 
-        Tensor linear_output = linear_.forward(input);
-        linear_output_cache_ = linear_output;
+        Tensor next_linear_output = linear_.forward(input);
 
-        return relu(linear_output);
+        Tensor next_activation_output = relu(next_linear_output);
+
+        input_cache_ = std::move(next_input_cache);
+        linear_output_cache_ = std::move(next_linear_output);
+
+        return next_activation_output;
     }
 
     const Tensor& linear_output() const {

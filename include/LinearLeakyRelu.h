@@ -32,12 +32,19 @@ public:
     }
 
     Tensor forward(const Tensor& input) const {
-        input_cache_ = input;
+    Tensor next_input_cache = input;
 
-        Tensor output = linear_.forward(input);
-        linear_output_cache_ = output;
+    Tensor next_linear_output = linear_.forward(input);
 
-        return leaky_relu(output, negative_slope_);
+    Tensor next_activation_output = leaky_relu(
+        next_linear_output,
+        negative_slope_
+    );
+
+    input_cache_ = std::move(next_input_cache);
+    linear_output_cache_ = std::move(next_linear_output);
+
+    return next_activation_output;
     }
 
     const Tensor& linear_output() const {

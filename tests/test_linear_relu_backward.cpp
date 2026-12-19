@@ -197,6 +197,51 @@ void test_cache_invalidation_after_update_parameters()
     layer.backward(gradients);
 }
 
+void test_cache_preserved_after_failed_forward()
+{
+    Tensor input({1, 2}, {1, 2});
+    Tensor weights({1, 0, 0, 1}, {2, 2});
+    Tensor bias({0, 0}, {2});
+    Tensor gradients({2, 3}, {1, 2});
+
+    LinearReLU layer(weights, bias);
+
+    // Eerst een geldige forward-pass.
+    layer.forward(input);
+
+    // Deze input heeft een ongeldige feature-dimensie.
+    Tensor invalid_input({1, 2, 3}, {1, 3});
+
+    bool exception_thrown = false;
+
+    try {
+        layer.forward(invalid_input);
+    }
+    catch (const std::invalid_argument&) {
+        exception_thrown = true;
+    }
+
+    check(
+        exception_thrown,
+        "Invalid forward input should throw invalid_argument"
+    );
+
+    // Backward moet nog steeds de oorspronkelijke cache gebruiken.
+    Tensor input_gradients = layer.backward(gradients);
+
+    check_near(
+        input_gradients.data()[0],
+        2.0f,
+        "Input gradient after failed forward is incorrect"
+    );
+
+    check_near(
+        input_gradients.data()[1],
+        3.0f,
+        "Input gradient after failed forward is incorrect"
+    );
+}
+
 int main()
 {
     // Input: [1, 2]
@@ -243,6 +288,7 @@ int main()
     test_numerical_gradients();
     test_cache_invalidation_after_set_parameters();
     test_cache_invalidation_after_update_parameters();
+    test_cache_preserved_after_failed_forward();
 
     std::cout << "All LinearReLU backward tests passed!\n";
 
