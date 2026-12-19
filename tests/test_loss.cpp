@@ -895,6 +895,37 @@ int main() {
         }
     }
 
+    // Test 29B: Exact op de margin-grens moeten loss en gradients nul zijn
+    {
+        Tensor first({0.0f, 0.0f}, {2});
+        Tensor second({1.0f, 0.0f}, {2});
+
+        constexpr float margin = 1.0f;
+
+        const float loss = contrastive_loss(
+            first, second, false, margin
+        );
+
+        const ContrastiveGradients gradients =
+            contrastive_loss_backward(
+                first, second, false, margin
+            );
+
+        check(
+            std::fabs(loss) < 1e-6f,
+            "Dissimilar pair at exact margin should have zero loss"
+        );
+
+        for (std::size_t i = 0; i < gradients.first.size(); ++i)
+        {
+            check(
+                std::fabs(gradients.first.data()[i]) < 1e-6f &&
+                std::fabs(gradients.second.data()[i]) < 1e-6f,
+                "Dissimilar pair at exact margin should have zero gradients"
+            );
+        }
+    }
+
     // Test 30: Ongelijke embedding-shapes afwijzen
     {
         bool contrastive_threw = false;
