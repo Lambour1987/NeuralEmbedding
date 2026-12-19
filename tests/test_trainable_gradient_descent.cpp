@@ -103,6 +103,81 @@ void test_non_finite_gradient()
     assert(model.bias().data()[0] == original_bias);
 }
 
+void test_learning_rate_validation()
+{
+    // Zero learning rate must be rejected.
+    bool threw = false;
+    try
+    {
+        TrainableGradientDescent optimizer(0.0f);
+    }
+    catch (const std::invalid_argument&)
+    {
+        threw = true;
+    }
+    assert(threw);
+
+    // Negative learning rate must be rejected.
+    threw = false;
+    try
+    {
+        TrainableGradientDescent optimizer(-0.1f);
+    }
+    catch (const std::invalid_argument&)
+    {
+        threw = true;
+    }
+    assert(threw);
+
+    // NaN learning rate must be rejected.
+    threw = false;
+    try
+    {
+        TrainableGradientDescent optimizer(
+            std::numeric_limits<float>::quiet_NaN()
+        );
+    }
+    catch (const std::invalid_argument&)
+    {
+        threw = true;
+    }
+    assert(threw);
+
+    // Infinite learning rate must be rejected.
+    threw = false;
+    try
+    {
+        TrainableGradientDescent optimizer(
+            std::numeric_limits<float>::infinity()
+        );
+    }
+    catch (const std::invalid_argument&)
+    {
+        threw = true;
+    }
+    assert(threw);
+
+    // Updating to a valid learning rate must work.
+    TrainableGradientDescent optimizer(0.1f);
+    optimizer.set_learning_rate(0.5f);
+    assert(std::abs(optimizer.learning_rate() - 0.5f) < 1e-6f);
+
+    // Updating to an invalid learning rate must be rejected.
+    threw = false;
+    try
+    {
+        optimizer.set_learning_rate(-0.5f);
+    }
+    catch (const std::invalid_argument&)
+    {
+        threw = true;
+    }
+    assert(threw);
+
+    // Failed update must preserve the previous learning rate.
+    assert(std::abs(optimizer.learning_rate() - 0.5f) < 1e-6f);
+}
+
 int main()
 {
     GradientDescentTestModel model;
@@ -115,6 +190,7 @@ int main()
     assert(std::abs(model.bias().data()[0] - 0.495f) < 0.00001f);
 
     test_non_finite_gradient();
+    test_learning_rate_validation();
 
     std::cout << "All Trainable Gradient Descent tests passed!\n";
 
