@@ -244,6 +244,11 @@ inline Tensor Linear::backward(
         {output_features}
     );
 
+    Tensor new_input_gradients = matmul(
+        output_gradients,
+        transpose(weights_)
+    );
+
     if (accumulate &&
         weight_gradients_.has_value() &&
         bias_gradients_.has_value()) {
@@ -279,10 +284,7 @@ inline Tensor Linear::backward(
         bias_gradients_ = std::move(new_bias_gradients);
     }
 
-    return matmul(
-        output_gradients,
-        transpose(weights_)
-    );
+    return new_input_gradients;
 }
 
 
