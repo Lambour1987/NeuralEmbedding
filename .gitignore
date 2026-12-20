@@ -3,6 +3,7 @@ build/
 out/
 *.user
 *.suo
+/data/trained_model.bin
 
 # Persoonlijke neuronvoorbeelden
 NeuronVoorbeeld*.xlsx
