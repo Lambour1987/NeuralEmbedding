@@ -269,15 +269,18 @@ inline Tensor Linear::backward(
                 new_bias_gradients.data()[i];
         }
 
-        weight_gradients_ = Tensor(
+        Tensor next_weight_gradients(
             std::move(accumulated_weights),
             weights_.shape()
         );
 
-        bias_gradients_ = Tensor(
+        Tensor next_bias_gradients(
             std::move(accumulated_bias),
             bias_.shape()
-        );
+         );
+
+        weight_gradients_ = std::move(next_weight_gradients);
+        bias_gradients_ = std::move(next_bias_gradients);
     }
     else {
         weight_gradients_ = std::move(new_weight_gradients);
@@ -300,7 +303,6 @@ inline void Linear::zero_grad()
         bias_.shape()
     );
 }
-
 inline void Linear::scale_gradients(float factor)
 {
     if (!std::isfinite(factor) || factor < 0.0f) {
