@@ -13,6 +13,9 @@
 #include <vector>
 #include <cstdint>
 #include <fstream>
+#define NOMINMAX
+#include <Windows.h>
+
 
 void check(bool condition, const char* message)
 {
@@ -162,6 +165,66 @@ void test_load_rejects_padding_index_mismatch()
         throw;
     }
 }
+void test_failed_save_preserves_existing_model()
+{
+    const std::string filepath =
+        "test_transactional_embedding_model.bin";
+
+    Vocabulary vocabulary;
+    vocabulary.addToken("cat");
+    vocabulary.freeze();
+
+    Embedding originalEmbedding(vocabulary.size(), 2, 0);
+    EmbeddingModelSerializer serializer;
+
+    serializer.save(originalEmbedding, vocabulary, filepath);
+
+    Embedding replacementEmbedding(vocabulary.size(), 2, 0);
+
+    HANDLE fileHandle = CreateFileA(
+        filepath.c_str(),
+        GENERIC_READ,
+        FILE_SHARE_READ,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+
+    check(
+        fileHandle != INVALID_HANDLE_VALUE,
+        "Could not open model file with restricted sharing."
+    );
+
+    bool saveRejected = false;
+
+    try
+    {
+        serializer.save(replacementEmbedding, vocabulary, filepath);
+    }
+    catch (const std::runtime_error&)
+    {
+        saveRejected = true;
+    }
+
+    CloseHandle(fileHandle);
+
+    check(
+        saveRejected,
+        "Saving should fail when the existing model file cannot be replaced."
+    );
+
+    const LoadedEmbeddingModel loadedModel =
+        serializer.load(filepath);
+
+    check(
+        loadedModel.embedding.weights().data() ==
+            originalEmbedding.weights().data(),
+        "Failed save should preserve the original model weights."
+    );
+
+    std::remove(filepath.c_str());
+}
 
 int main()
 {
@@ -283,6 +346,7 @@ int main()
         std::remove(filepath.c_str());
 
         test_load_rejects_padding_index_mismatch();
+        test_failed_save_preserves_existing_model();
 
         std::cout
             << "All EmbeddingModelSerializer tests passed!\n";

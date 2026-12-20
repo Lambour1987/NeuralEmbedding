@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#define NOMINMAX
+#include <Windows.h>
 
 namespace
 {
@@ -66,8 +68,60 @@ namespace
 
         return static_cast<std::size_t>(value);
     }
-}
 
+        void replace_model_file(
+            const std::string& temporaryPath,
+            const std::string& targetPath
+        )
+        {
+            if (!MoveFileExA(
+                temporaryPath.c_str(),
+                targetPath.c_str(),
+                MOVEFILE_REPLACE_EXISTING |
+                MOVEFILE_WRITE_THROUGH))
+            {
+                const DWORD error = GetLastError();
+
+                throw std::runtime_error(
+                    "Could not replace embedding model file. Windows error: " +
+                    std::to_string(error)
+                );
+            }
+        }
+
+        std::string create_temporary_model_path(
+        const std::string& targetPath
+    )
+    {
+        const std::size_t separator =
+            targetPath.find_last_of("\\/");
+
+        std::string directory = ".";
+
+        if (separator != std::string::npos)
+        {
+            directory = targetPath.substr(0, separator + 1);
+        }
+
+        char temporaryPath[MAX_PATH]{};
+
+        if (GetTempFileNameA(
+            directory.c_str(),
+            "nem",
+            0,
+            temporaryPath) == 0)
+        {
+            const DWORD error = GetLastError();
+
+            throw std::runtime_error(
+                "Could not create temporary embedding model file. Windows error: " +
+                std::to_string(error)
+            );
+        }
+
+        return temporaryPath;
+    }
+}
 void EmbeddingModelSerializer::save(
     const Embedding& embedding,
     const Vocabulary& vocabulary,
@@ -79,6 +133,7 @@ void EmbeddingModelSerializer::save(
             "Cannot save an embedding model with an unfrozen vocabulary."
         );
     }
+
     if (vocabulary.size() != embedding.vocabulary_size())
     {
         throw std::invalid_argument(
@@ -95,7 +150,7 @@ void EmbeddingModelSerializer::save(
     const std::string vocabularyData = vocabularyStream.str();
 
     if (vocabularyData.size() >
-    static_cast<std::size_t>(
+        static_cast<std::size_t>(
             std::numeric_limits<std::streamsize>::max()))
     {
         throw std::runtime_error(
@@ -103,58 +158,85 @@ void EmbeddingModelSerializer::save(
         );
     }
 
-    std::ofstream file(filepath, std::ios::binary);
+    const std::string temporaryPath =
+        create_temporary_model_path(filepath);
 
-    if (!file)
+    try
     {
-        throw std::runtime_error(
-            "Could not open embedding model file for writing."
+        std::ofstream file(
+            temporaryPath,
+            std::ios::binary | std::ios::trunc
         );
-    }
 
-    file.write(MODEL_MAGIC, sizeof(MODEL_MAGIC) - 1);
+        if (!file)
+        {
+            throw std::runtime_error(
+                "Could not open temporary embedding model file for writing."
+            );
+        }
 
-    write_value(file, MODEL_VERSION);
+        file.write(MODEL_MAGIC, sizeof(MODEL_MAGIC) - 1);
 
-    write_value(
-        file,
-        static_cast<std::uint64_t>(vocabularyData.size())
-    );
+        write_value(file, MODEL_VERSION);
 
-    file.write(
-        vocabularyData.data(),
-        static_cast<std::streamsize>(vocabularyData.size())
-    );
-
-    const auto& weights = embedding.weights();
-
-    write_value(
-        file,
-        static_cast<std::uint64_t>(embedding.vocabulary_size())
-    );
-
-    write_value(
-        file,
-        static_cast<std::uint64_t>(embedding.embedding_dim())
-    );
-
-    const std::int32_t paddingIndex =
-        embedding.padding_idx().has_value()
-            ? static_cast<std::int32_t>(*embedding.padding_idx())
-            : -1;
-
-    write_value(file, paddingIndex);
-
-    for (const float weight : weights.data())
-    {
-        write_value(file, weight);
-    }
-
-    if (!file)
-    {
-        throw std::runtime_error(
-            "Failed to save embedding model."
+        write_value(
+            file,
+            static_cast<std::uint64_t>(vocabularyData.size())
         );
+
+        file.write(
+            vocabularyData.data(),
+            static_cast<std::streamsize>(vocabularyData.size())
+        );
+
+        const auto& weights = embedding.weights();
+
+        write_value(
+            file,
+            static_cast<std::uint64_t>(embedding.vocabulary_size())
+        );
+
+        write_value(
+            file,
+            static_cast<std::uint64_t>(embedding.embedding_dim())
+        );
+
+        const std::int32_t paddingIndex =
+            embedding.padding_idx().has_value()
+                ? static_cast<std::int32_t>(*embedding.padding_idx())
+                : -1;
+
+        write_value(file, paddingIndex);
+
+        for (const float weight : weights.data())
+        {
+            write_value(file, weight);
+        }
+
+        file.flush();
+
+        if (!file)
+        {
+            throw std::runtime_error(
+                "Failed to write embedding model data."
+            );
+        }
+
+        file.close();
+
+        if (!file)
+        {
+            throw std::runtime_error(
+                "Failed to close temporary embedding model file."
+            );
+        }
+
+        replace_model_file(temporaryPath, filepath);
+    }
+    catch (...)
+    {
+        DeleteFileA(temporaryPath.c_str());
+        throw;
     }
 }
 
