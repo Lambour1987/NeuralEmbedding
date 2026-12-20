@@ -286,6 +286,12 @@ LoadedEmbeddingModel EmbeddingModelSerializer::load(
         );
     }
 
+    if (paddingIndex.has_value() && *paddingIndex != 0)
+    {
+        throw std::runtime_error(
+            "Embedding padding index does not match vocabulary padding token."
+        );
+    }
     const std::size_t weightCount =
     vocabularySize * embeddingDim;
 

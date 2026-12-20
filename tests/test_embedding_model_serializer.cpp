@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <cstdint>
+#include <fstream>
 
 void check(bool condition, const char* message)
 {
@@ -42,6 +44,123 @@ Tensor create_sentence_embedding(
         token_ids,
         0
     );
+}
+
+void test_load_rejects_padding_index_mismatch()
+{
+    const std::string filepath =
+        "test_embedding_model_invalid_padding.tmp";
+
+    try
+    {
+        Vocabulary vocabulary;
+        vocabulary.addToken("cat");
+        vocabulary.freeze();
+
+        Embedding embedding(
+            vocabulary.size(),
+            3,
+            42,
+            0
+        );
+
+        EmbeddingModelSerializer serializer;
+
+        serializer.save(
+            embedding,
+            vocabulary,
+            filepath
+        );
+
+        constexpr char modelMagic[] =
+            "NEURAL_EMBEDDING_MODEL";
+
+        std::fstream file(
+            filepath,
+            std::ios::binary |
+            std::ios::in |
+            std::ios::out
+        );
+
+        if (!file)
+        {
+            throw std::runtime_error(
+                "Could not open model file for modification."
+            );
+        }
+
+        const std::streamoff vocabularyLengthOffset =
+            static_cast<std::streamoff>(
+                sizeof(modelMagic) - 1 +
+                sizeof(std::uint32_t)
+            );
+
+        file.seekg(vocabularyLengthOffset);
+
+        std::uint64_t vocabularyLength = 0;
+
+        file.read(
+            reinterpret_cast<char*>(&vocabularyLength),
+            sizeof(vocabularyLength)
+        );
+
+        if (!file)
+        {
+            throw std::runtime_error(
+                "Could not read vocabulary length from model file."
+            );
+        }
+
+        const std::streamoff paddingIndexOffset =
+            vocabularyLengthOffset +
+            static_cast<std::streamoff>(sizeof(std::uint64_t)) +
+            static_cast<std::streamoff>(vocabularyLength) +
+            static_cast<std::streamoff>(
+                2 * sizeof(std::uint64_t)
+            );
+
+        file.seekp(paddingIndexOffset);
+
+        const std::int32_t invalidPaddingIndex = 2;
+
+        file.write(
+            reinterpret_cast<const char*>(&invalidPaddingIndex),
+            sizeof(invalidPaddingIndex)
+        );
+
+        if (!file)
+        {
+            throw std::runtime_error(
+                "Could not modify padding index in model file."
+            );
+        }
+
+        file.close();
+
+        bool rejected = false;
+
+        try
+        {
+            LoadedEmbeddingModel loaded =
+                serializer.load(filepath);
+        }
+        catch (const std::runtime_error&)
+        {
+            rejected = true;
+        }
+
+        check(
+            rejected,
+            "Serializer accepted a padding index that does not match the vocabulary."
+        );
+
+        std::remove(filepath.c_str());
+    }
+    catch (...)
+    {
+        std::remove(filepath.c_str());
+        throw;
+    }
 }
 
 int main()
@@ -162,6 +281,8 @@ int main()
         }
 
         std::remove(filepath.c_str());
+
+        test_load_rejects_padding_index_mismatch();
 
         std::cout
             << "All EmbeddingModelSerializer tests passed!\n";
