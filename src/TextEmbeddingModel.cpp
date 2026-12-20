@@ -4,11 +4,26 @@
 
 #include <utility>
 #include <vector>
+#include <stdexcept>
 
 TextEmbeddingModel::TextEmbeddingModel(LoadedEmbeddingModel&& model)
     : vocabulary_(std::move(model.vocabulary)),
       embedding_(std::move(model.embedding))
 {
+    if (vocabulary_.size() != embedding_.vocabulary_size())
+    {
+        throw std::invalid_argument(
+            "Vocabulary and embedding sizes do not match."
+        );
+    }
+
+    if (embedding_.padding_idx().has_value() &&
+        *embedding_.padding_idx() != 0)
+    {
+        throw std::invalid_argument(
+            "Embedding padding index must match the vocabulary PAD token."
+        );
+    }
 }
 
 Tensor TextEmbeddingModel::encode(const std::string& text)

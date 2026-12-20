@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <utility>
+#include <stdexcept>
 
 namespace
 {
@@ -60,9 +61,72 @@ namespace
     }
 }
 
+    void test_constructor_rejects_vocabulary_size_mismatch()
+    {
+        Vocabulary vocabulary;
+        vocabulary.addToken("cat");
+
+        Embedding embedding(
+            vocabulary.size() + 1,
+            4,
+            42,
+            0
+        );
+
+        LoadedEmbeddingModel loaded_model(
+            std::move(vocabulary),
+            std::move(embedding)
+        );
+
+        bool exception_thrown = false;
+
+        try
+        {
+            TextEmbeddingModel model(std::move(loaded_model));
+        }
+        catch (const std::invalid_argument&)
+        {
+            exception_thrown = true;
+        }
+
+        assert(exception_thrown);
+    }
+
+    void test_constructor_rejects_padding_index_mismatch()
+    {
+        Vocabulary vocabulary;
+
+        Embedding embedding(
+            vocabulary.size(),
+            4,
+            42,
+            1
+        );
+
+        LoadedEmbeddingModel loaded_model(
+            std::move(vocabulary),
+            std::move(embedding)
+        );
+
+        bool exception_thrown = false;
+
+        try
+        {
+            TextEmbeddingModel model(std::move(loaded_model));
+        }
+        catch (const std::invalid_argument&)
+        {
+            exception_thrown = true;
+        }
+
+        assert(exception_thrown);
+    }
+
 int main()
 {
     test_text_embedding_model_encode();
+    test_constructor_rejects_vocabulary_size_mismatch();
+    test_constructor_rejects_padding_index_mismatch();
 
     std::cout
         << "All TextEmbeddingModel tests passed."
