@@ -28,5 +28,4 @@ private:
     std::size_t valid_token_count_ = 0;
     bool forward_cache_valid_ = false;
 
-    void invalidate_cache();
 };

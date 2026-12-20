@@ -266,7 +266,71 @@ namespace
 
         check(threw, "Backward should reject an incorrect gradient shape.");
     }
+        void test_failed_forward_preserves_previous_cache()
+    {
+        MeanPooling pooling;
+
+        Tensor embeddings(
+            {
+                1.0f, 2.0f,
+                3.0f, 4.0f,
+                5.0f, 6.0f
+            },
+            {3, 2}
+        );
+
+        pooling.forward(embeddings, {1, 2, 3}, std::nullopt);
+
+        Tensor invalid_embeddings(
+            {1.0f, 2.0f, 3.0f},
+            {3}
+        );
+
+        bool threw = false;
+
+        try
+        {
+            pooling.forward(
+                invalid_embeddings,
+                {1, 2, 3},
+                std::nullopt
+            );
+        }
+        catch (const std::invalid_argument&)
+        {
+            threw = true;
+        }
+
+        check(threw, "Invalid forward should throw.");
+
+        Tensor sentence_gradient({6.0f, 9.0f}, {2});
+        Tensor result = pooling.backward(sentence_gradient);
+
+        check(
+            result.shape() == std::vector<std::size_t>{3, 2},
+            "Backward should use the previous successful forward cache."
+        );
+
+        for (std::size_t token = 0; token < 3; ++token)
+        {
+            check_close(
+                result.data()[token * 2],
+                2.0f,
+                "Previous cache first gradient was not preserved."
+            );
+
+            check_close(
+                result.data()[token * 2 + 1],
+                3.0f,
+                "Previous cache second gradient was not preserved."
+            );
+        }
+    }
 }
+
+
+
+
 
 int main()
 {
@@ -281,6 +345,7 @@ int main()
         test_forward_rejects_token_count_mismatch();
         test_backward_requires_forward();
         test_backward_rejects_wrong_gradient_shape();
+        test_failed_forward_preserves_previous_cache();
 
         std::cout << "All MeanPooling tests passed.\n";
         return 0;

@@ -7,14 +7,6 @@
 #include <stdexcept>
 #include <utility>
 
-void MeanPooling::invalidate_cache()
-{
-    valid_tokens_.clear();
-    embedding_dim_ = 0;
-    valid_token_count_ = 0;
-    forward_cache_valid_ = false;
-}
-
 Tensor MeanPooling::forward(
     const Tensor& token_embeddings,
     const std::vector<int>& token_ids,
