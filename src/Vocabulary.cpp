@@ -53,8 +53,17 @@ int Vocabulary::addToken(const std::string& token)
 
     const int id = static_cast<int>(idToToken_.size());
 
-    tokenToId_.emplace(token, id);
     idToToken_.push_back(token);
+
+    try
+    {
+        tokenToId_.emplace(token, id);
+    }
+    catch (...)
+    {
+        idToToken_.pop_back();
+        throw;
+    }
 
     return id;
 }

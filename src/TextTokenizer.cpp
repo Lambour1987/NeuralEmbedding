@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <memory>
 
 std::vector<std::string> TextTokenizer::tokenize(
     const std::string& text
@@ -36,6 +37,11 @@ std::vector<std::string> TextTokenizer::tokenize(
         options
     );
 
+        std::unique_ptr<
+            utf8proc_uint8_t,
+            decltype(&std::free)
+        > normalizedOwner(normalized, &std::free);
+
     if (length < 0)
     {
         throw std::invalid_argument(
@@ -43,12 +49,10 @@ std::vector<std::string> TextTokenizer::tokenize(
         );
     }
 
-    std::string normalizedText(
-        reinterpret_cast<const char*>(normalized),
-        static_cast<std::size_t>(length)
+        std::string normalizedText(
+            reinterpret_cast<const char*>(normalizedOwner.get()),
+            static_cast<std::size_t>(length)
     );
-
-    std::free(normalized);
 
     // Convert Unicode text to lowercase.
     utf8proc_uint8_t* lowercase = nullptr;
@@ -66,6 +70,11 @@ std::vector<std::string> TextTokenizer::tokenize(
         )
     );
 
+    std::unique_ptr<
+        utf8proc_uint8_t,
+        decltype(&std::free)
+    > lowercaseOwner(lowercase, &std::free);
+
     if (lowercaseLength < 0)
     {
         throw std::runtime_error(
@@ -74,11 +83,9 @@ std::vector<std::string> TextTokenizer::tokenize(
     }
 
     std::string processedText(
-        reinterpret_cast<const char*>(lowercase),
+        reinterpret_cast<const char*>(lowercaseOwner.get()),
         static_cast<std::size_t>(lowercaseLength)
     );
-
-    std::free(lowercase);
 
     // Split text into words and punctuation tokens.
     std::string currentToken;
