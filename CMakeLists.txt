@@ -141,7 +141,18 @@ target_link_libraries(training_demo PRIVATE neural_engine)
 
 enable_project_warnings(training_demo)
 
+# Text embedding training example
+add_executable(
+    text_embedding_training
+    examples/text_embedding_training.cpp
+)
 
+target_link_libraries(
+    text_embedding_training
+    PRIVATE neural_engine
+)
+
+enable_project_warnings(text_embedding_training)
 
 # Tensor unit tests
 add_executable(test_tensor

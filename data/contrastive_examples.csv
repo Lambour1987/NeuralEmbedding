@@ -1,0 +1,41 @@
+first_text,second_text,similar
+"The cat sleeps on the sofa.","A cat is sleeping on the couch.",true
+"The dog runs through the garden.","A dog is running in the yard.",true
+"Birds are flying above the trees.","Birds are soaring over the forest.",true
+"The horse eats fresh grass.","A horse is grazing on green grass.",true
+"Fish swim in the ocean.","Fish are swimming in the sea.",true
+"The car drives along the highway.","A vehicle travels down the motorway.",true
+"The train arrives at the station.","A railway train reaches the platform.",true
+"The airplane flies through the clouds.","An aircraft travels across the sky.",true
+"The bicycle is parked outside.","The bike is standing outdoors.",true
+"The bus stops near the school.","A bus comes to a halt by the school.",true
+"I enjoy eating fresh apples.","I like to eat crisp apples.",true
+"She prepares a vegetable soup.","She is cooking soup with vegetables.",true
+"The coffee is still hot.","The cup of coffee remains warm.",true
+"We baked a chocolate cake.","We made a cake with chocolate.",true
+"He drinks a glass of water.","He is drinking some water.",true
+"It is raining heavily today.","There is heavy rainfall today.",true
+"The sun is shining brightly.","It is a sunny and bright day.",true
+"Snow is covering the mountains.","The mountains are covered in snow.",true
+"She plays football every weekend.","She enjoys playing soccer on weekends.",true
+"He is reading a book quietly.","He reads a book in silence.",true
+"The cat sleeps on the sofa.","The airplane flies through the clouds.",false
+"The dog runs through the garden.","I enjoy eating fresh apples.",false
+"Birds are flying above the trees.","The coffee is still hot.",false
+"The horse eats fresh grass.","It is raining heavily today.",false
+"Fish swim in the ocean.","She plays football every weekend.",false
+"The car drives along the highway.","The sun is shining brightly.",false
+"The train arrives at the station.","He is reading a book quietly.",false
+"The airplane flies through the clouds.","The vegetable soup is delicious.",false
+"The bicycle is parked outside.","Snow is covering the mountains.",false
+"The bus stops near the school.","Fish swim in the ocean.",false
+"I enjoy eating fresh apples.","The train arrives at the station.",false
+"She prepares a vegetable soup.","Birds are flying above the trees.",false
+"The coffee is still hot.","The dog runs through the garden.",false
+"We baked a chocolate cake.","The bicycle is parked outside.",false
+"He drinks a glass of water.","The airplane flies through the clouds.",false
+"It is raining heavily today.","The horse eats fresh grass.",false
+"The sun is shining brightly.","She prepares a vegetable soup.",false
+"Snow is covering the mountains.","The car drives along the highway.",false
+"She plays football every weekend.","The coffee is still hot.",false
+"He is reading a book quietly.","The bus stops near the school.",false
