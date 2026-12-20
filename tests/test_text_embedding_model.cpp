@@ -57,6 +57,32 @@ namespace
             assert(std::isfinite(value));
         }
 
+                bool empty_text_rejected = false;
+
+        try
+        {
+            model.encode("");
+        }
+        catch (const std::invalid_argument&)
+        {
+            empty_text_rejected = true;
+        }
+
+        assert(empty_text_rejected);
+
+        bool whitespace_rejected = false;
+
+        try
+        {
+            model.encode("   \t\n");
+        }
+        catch (const std::invalid_argument&)
+        {
+            whitespace_rejected = true;
+        }
+
+        assert(whitespace_rejected);
+
         std::remove(filepath.c_str());
     }
 }
@@ -121,7 +147,7 @@ namespace
 
         assert(exception_thrown);
     }
-
+    
 int main()
 {
     test_text_embedding_model_encode();
