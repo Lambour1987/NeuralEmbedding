@@ -14,8 +14,6 @@
 #include <string>
 #include <vector>
 #include <utility>
-#include <unordered_set>
-#include <algorithm>
 #include <cstdint>
 #include <limits>
 
@@ -26,6 +24,282 @@ struct ValidationResult
     bool expected_similar;
     float similarity;
 };
+
+struct EvaluationResult
+{
+    float average_positive_similarity = 0.0f;
+    float average_negative_similarity = 0.0f;
+    float similarity_difference = 0.0f;
+    float pairwise_ranking_accuracy = 0.0f;
+
+    std::size_t positive_count = 0;
+    std::size_t negative_count = 0;
+    std::size_t ranking_correct = 0;
+    std::size_t ranking_total = 0;
+};
+
+EvaluationResult evaluate_model(
+    TextEmbeddingModel& model,
+    const ContrastiveDataset& dataset)
+{
+    EvaluationResult result;
+    std::vector<ValidationResult> validation_results;
+
+    const std::vector<ContrastiveExample> examples =
+        dataset.get_batch(0, dataset.size());
+
+    float positive_similarity_sum = 0.0f;
+    float negative_similarity_sum = 0.0f;
+
+    for (const ContrastiveExample& example : examples)
+    {
+        const Tensor first_embedding = model.encode(example.first_text);
+        const Tensor second_embedding = model.encode(example.second_text);
+
+        const float similarity =
+            cosine_similarity(first_embedding, second_embedding);
+
+        validation_results.push_back({
+            example.first_text,
+            example.second_text,
+            example.similar,
+            similarity
+        });
+
+        if (example.similar)
+        {
+            positive_similarity_sum += similarity;
+            ++result.positive_count;
+        }
+        else
+        {
+            negative_similarity_sum += similarity;
+            ++result.negative_count;
+        }
+    }
+
+    if (result.positive_count == 0 || result.negative_count == 0)
+    {
+        throw std::runtime_error(
+            "Evaluation requires both positive and negative pairs."
+        );
+    }
+
+    result.average_positive_similarity =
+        positive_similarity_sum / result.positive_count;
+
+    result.average_negative_similarity =
+        negative_similarity_sum / result.negative_count;
+
+    result.similarity_difference =
+        result.average_positive_similarity -
+        result.average_negative_similarity;
+
+    for (const ValidationResult& positive : validation_results)
+    {
+        if (!positive.expected_similar)
+        {
+            continue;
+        }
+
+        for (const ValidationResult& negative : validation_results)
+        {
+            if (negative.expected_similar)
+            {
+                continue;
+            }
+
+            ++result.ranking_total;
+
+            if (positive.similarity > negative.similarity)
+            {
+                ++result.ranking_correct;
+            }
+        }
+    }
+
+    if (result.ranking_total > 0)
+    {
+        result.pairwise_ranking_accuracy =
+            100.0f *
+            static_cast<float>(result.ranking_correct) /
+            static_cast<float>(result.ranking_total);
+    }
+
+    return result;
+}
+
+void print_group_evaluation(
+    const std::string& group_name,
+    TextEmbeddingModel& model,
+    const ContrastiveDataset& dataset)
+{
+    const auto examples =
+        dataset.get_batch(0, dataset.size());
+
+    std::size_t positive_count = 0;
+    std::size_t negative_count = 0;
+
+    for (const ContrastiveExample& example : examples)
+    {
+        if (example.similar)
+            ++positive_count;
+        else
+            ++negative_count;
+    }
+
+    std::cout << "\n" << group_name << ":\n";
+    std::cout << "Examples: " << dataset.size() << '\n';
+    std::cout << "Positive pairs: " << positive_count << '\n';
+    std::cout << "Negative pairs: " << negative_count << '\n';
+
+    if (positive_count == 0 || negative_count == 0)
+    {
+        std::cout << "Evaluation skipped: both pair types are required.\n";
+        return;
+    }
+
+    const EvaluationResult result =
+        evaluate_model(model, dataset);
+
+    std::cout << "Average positive similarity: "
+              << result.average_positive_similarity << '\n';
+
+    std::cout << "Average negative similarity: "
+              << result.average_negative_similarity << '\n';
+
+    std::cout << "Similarity difference: "
+              << result.similarity_difference << '\n';
+
+    std::cout << "Pairwise ranking: "
+              << result.ranking_correct << " / "
+              << result.ranking_total << '\n';
+
+    std::cout << "Pairwise ranking accuracy: "
+              << result.pairwise_ranking_accuracy << "%\n";
+}
+
+ContrastiveDataset create_known_vocabulary_dataset(
+    const ContrastiveDataset& dataset,
+    const TextTokenizer& tokenizer,
+    const Vocabulary& vocabulary)
+{
+    ContrastiveDataset filtered_dataset;
+
+    const int unknown_id = vocabulary.getId("<UNK>");
+
+    const std::vector<ContrastiveExample> examples =
+        dataset.get_batch(0, dataset.size());
+
+    for (const ContrastiveExample& example : examples)
+    {
+        bool contains_unknown = false;
+
+        const std::vector<std::string> first_tokens =
+            tokenizer.tokenize(example.first_text);
+
+        const std::vector<std::string> second_tokens =
+            tokenizer.tokenize(example.second_text);
+
+        for (const std::string& token : first_tokens)
+        {
+            if (vocabulary.getId(token) == unknown_id)
+            {
+                contains_unknown = true;
+                break;
+            }
+        }
+
+        if (!contains_unknown)
+        {
+            for (const std::string& token : second_tokens)
+            {
+                if (vocabulary.getId(token) == unknown_id)
+                {
+                    contains_unknown = true;
+                    break;
+                }
+            }
+        }
+
+        if (!contains_unknown)
+        {
+            filtered_dataset.add(example);
+        }
+    }
+
+    return filtered_dataset;
+}
+
+float calculate_unknown_token_percentage(
+    const ContrastiveExample& example,
+    const TextTokenizer& tokenizer,
+    const Vocabulary& vocabulary)
+{
+    std::size_t total_tokens = 0;
+    std::size_t unknown_tokens = 0;
+
+    const int unknown_id = vocabulary.getId("<UNK>");
+
+    const auto count_tokens = [&](const std::string& text)
+    {
+        const std::vector<std::string> tokens =
+            tokenizer.tokenize(text);
+
+        for (const std::string& token : tokens)
+        {
+            ++total_tokens;
+
+            if (vocabulary.getId(token) == unknown_id)
+            {
+                ++unknown_tokens;
+            }
+        }
+    };
+
+    count_tokens(example.first_text);
+    count_tokens(example.second_text);
+
+    if (total_tokens == 0)
+    {
+        return 0.0f;
+    }
+
+    return 100.0f *
+        static_cast<float>(unknown_tokens) /
+        static_cast<float>(total_tokens);
+}
+
+ContrastiveDataset create_oov_bucket_dataset(
+    const ContrastiveDataset& dataset,
+    const TextTokenizer& tokenizer,
+    const Vocabulary& vocabulary,
+    float minimum_percentage,
+    float maximum_percentage)
+{
+    ContrastiveDataset filtered_dataset;
+
+    const auto examples =
+        dataset.get_batch(0, dataset.size());
+
+    for (const ContrastiveExample& example : examples)
+    {
+        const float unknown_percentage =
+            calculate_unknown_token_percentage(
+                example,
+                tokenizer,
+                vocabulary
+            );
+
+        if (unknown_percentage > minimum_percentage &&
+            unknown_percentage <= maximum_percentage)
+        {
+            filtered_dataset.add(example);
+        }
+    }
+
+    return filtered_dataset;
+}
 
 int main(int argc, char* argv[])
 {
@@ -152,213 +426,87 @@ int main(int argc, char* argv[])
         LoadedEmbeddingModel loaded = serializer.load(model_path);
         TextEmbeddingModel model(std::move(loaded));
 
-        // 8. Evaluate using validation data only.
-        float positive_similarity_sum = 0.0f;
-        float negative_similarity_sum = 0.0f;
-
-        std::size_t total_validation_tokens = 0;
-        std::size_t unknown_validation_tokens = 0;
-        std::unordered_set<std::string> unique_unknown_tokens;
-
-        std::size_t positive_count = 0;
-        std::size_t negative_count = 0;
-        std::vector<ValidationResult> validation_results;
-
-        const std::vector<ContrastiveExample> validation_examples =
-            validation_dataset.get_batch(0, validation_dataset.size());
-
-        for (const ContrastiveExample& example : validation_examples)
-        {
-            const std::vector<std::string> first_tokens =
-            tokenizer.tokenize(example.first_text);
-
-            const std::vector<std::string> second_tokens =
-                tokenizer.tokenize(example.second_text);
-
-            for (const std::string& token : first_tokens)
-            {
-                ++total_validation_tokens;
-
-                if (vocabulary.getId(token) == vocabulary.getId("<UNK>"))
-                {
-                    ++unknown_validation_tokens;
-                    unique_unknown_tokens.insert(token);
-                }
-            }
-
-            for (const std::string& token : second_tokens)
-            {
-                ++total_validation_tokens;
-
-                if (vocabulary.getId(token) == vocabulary.getId("<UNK>"))
-                {
-                    ++unknown_validation_tokens;
-                    unique_unknown_tokens.insert(token);
-                }
-            }
-
-            const Tensor first_embedding =
-                model.encode(example.first_text);
-
-            const Tensor second_embedding =
-                model.encode(example.second_text);
-
-            const float similarity =
-                cosine_similarity(first_embedding, second_embedding);
-
-                validation_results.push_back({
-                example.first_text,
-                example.second_text,
-                example.similar,
-                similarity
-            });
-
-
-            if (example.similar)
-            {
-                positive_similarity_sum += similarity;
-                ++positive_count;
-            }
-            else
-            {
-                negative_similarity_sum += similarity;
-                ++negative_count;
-            }
-        }
-
-        const float unknown_token_percentage =
-        total_validation_tokens == 0
-            ? 0.0f
-            : 100.0f * static_cast<float>(unknown_validation_tokens) /
-            static_cast<float>(total_validation_tokens);
-
-        if (positive_count == 0 || negative_count == 0)
-        {
-            throw std::runtime_error(
-                "Validation requires both positive and negative pairs."
+                const ContrastiveDataset known_vocabulary_dataset =
+            create_known_vocabulary_dataset(
+                validation_dataset,
+                tokenizer,
+                vocabulary
             );
-        }
 
-        const float average_positive_similarity =
-            positive_similarity_sum / positive_count;
+        std::cout << "\nKnown-vocabulary holdout examples: "
+                  << known_vocabulary_dataset.size()
+                  << " / " << validation_dataset.size() << '\n';
+        const ContrastiveDataset partial_oov_dataset =
+            create_oov_bucket_dataset(
+                validation_dataset,
+                tokenizer,
+                vocabulary,
+                0.0f,
+                60.0f
+            );
 
-        const float average_negative_similarity =
-            negative_similarity_sum / negative_count;
+        const ContrastiveDataset high_oov_dataset =
+            create_oov_bucket_dataset(
+                validation_dataset,
+                tokenizer,
+                vocabulary,
+                60.0f,
+                100.0f
+            );
 
-        const float similarity_difference =
-            average_positive_similarity - average_negative_similarity;
+        std::cout << "Partial-OOV holdout examples: "
+                << partial_oov_dataset.size() << '\n';
 
-        std::size_t ranking_correct = 0;
-        std::size_t ranking_total = 0;
+        std::cout << "High-OOV holdout examples: "
+                << high_oov_dataset.size() << '\n';
 
-        for (const ValidationResult& positive : validation_results)
-        {
-            if (!positive.expected_similar)
-            {
-                continue;
-            }
 
-            for (const ValidationResult& negative : validation_results)
-            {
-                if (negative.expected_similar)
-                {
-                    continue;
-                }
+                // 8. Evaluate training and holdout data using the same model.
+        const EvaluationResult training_evaluation =
+            evaluate_model(model, training_dataset);
 
-                ++ranking_total;
+        const EvaluationResult validation_evaluation =
+            evaluate_model(model, validation_dataset);
 
-                if (positive.similarity > negative.similarity)
-                {
-                    ++ranking_correct;
-                }
-            }
-        }
+            std::cout << "\n=== OOV GROUP EVALUATION ===\n";
 
-        const float pairwise_ranking_accuracy =
-            ranking_total == 0
-                ? 0.0f
-                : 100.0f * static_cast<float>(ranking_correct) /
-                static_cast<float>(ranking_total);
-
-        std::vector<std::string> sorted_unknown_tokens(
-            unique_unknown_tokens.begin(),
-            unique_unknown_tokens.end()
+        print_group_evaluation(
+            "Group A - Known vocabulary",
+            model,
+            known_vocabulary_dataset
         );
 
-        std::sort(
-            sorted_unknown_tokens.begin(),
-            sorted_unknown_tokens.end()
+        print_group_evaluation(
+            "Group B - Partial OOV",
+            model,
+            partial_oov_dataset
         );
 
-        std::cout << "\nValidation results:\n";
+        print_group_evaluation(
+            "Group C - High OOV",
+            model,
+            high_oov_dataset
+        );
 
-        std::cout << "\nIndividual pair results:\n";
-
-        for (std::size_t i = 0; i < validation_results.size(); ++i)
-        {
-            const ValidationResult& result = validation_results[i];
-
-            std::cout << "\nPair " << (i + 1) << '\n';
-
-            std::cout << "Type: "
-                    << (result.expected_similar ? "POSITIVE" : "NEGATIVE")
-                    << '\n';
-
-            std::cout << "First: " << result.first_text << '\n';
-            std::cout << "Second: " << result.second_text << '\n';
-
-            std::cout << "Similarity: " << result.similarity << '\n';
-
-        }
-
-        std::cout << "Total validation tokens: "
-                << total_validation_tokens << '\n';
-
-        std::cout << "Unknown validation tokens: "
-                << unknown_validation_tokens << '\n';
-
-        std::cout << "Unique unknown tokens: "
-          << unique_unknown_tokens.size() << '\n';
-
-        std::cout << "\nUnique unknown token list:\n";
-
-        for (const std::string& token : sorted_unknown_tokens)
-        {
-            std::cout << "  " << token << '\n';
-        }
-
-        std::cout << "Unknown token percentage: "
-                << unknown_token_percentage << "%\n";
-
-        std::cout << "Positive pairs: " << positive_count << '\n';
-        std::cout << "Negative pairs: " << negative_count << '\n';
-
+        std::cout << "\nTraining evaluation:\n";
         std::cout << "Average positive similarity: "
-                  << average_positive_similarity << '\n';
-
+                  << training_evaluation.average_positive_similarity << '\n';
         std::cout << "Average negative similarity: "
-                  << average_negative_similarity << '\n';
-
+                  << training_evaluation.average_negative_similarity << '\n';
         std::cout << "Similarity difference: "
-                  << similarity_difference << '\n';
-
-        std::cout << "Pairwise ranking: "
-          << ranking_correct << " / "
-          << ranking_total << '\n';
-
+                  << training_evaluation.similarity_difference << '\n';
         std::cout << "Pairwise ranking accuracy: "
-          << pairwise_ranking_accuracy << "%\n";
+                  << training_evaluation.pairwise_ranking_accuracy << "%\n";
 
-
-
-        if (similarity_difference > 0.0f)
-        {
-            std::cout << "Validation: Positive pairs score higher.\n";
-        }
-        else
-        {
-            std::cout << "Validation: Model has not separated the pairs yet.\n";
-        }
+        std::cout << "\nHoldout evaluation:\n";
+        std::cout << "Average positive similarity: "
+                  << validation_evaluation.average_positive_similarity << '\n';
+        std::cout << "Average negative similarity: "
+                  << validation_evaluation.average_negative_similarity << '\n';
+        std::cout << "Similarity difference: "
+                  << validation_evaluation.similarity_difference << '\n';
+        std::cout << "Pairwise ranking accuracy: "
+                  << validation_evaluation.pairwise_ranking_accuracy << "%\n";
 
         return 0;
     }

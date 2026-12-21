@@ -1,0 +1,31 @@
+first_text,second_text,similar
+"The engineer repairs the circuit.","A technician fixes the electronic connection.",true
+"The astronomer studies a distant planet.","A space researcher observes a faraway world.",true
+"The musician performs a melody.","The guitarist plays a tune.",true
+"The scientist measures the temperature.","The laboratory measures how hot the sample is.",true
+"The children play around the house.","The kids have fun near the home.",true
+"The engineer repairs the circuit.","The musician performs a melody.",false
+"The astronomer studies a planet.","The children play around the house.",false
+"The scientist measures temperature.","The vehicle travels along the highway.",false
+"The guitarist plays a tune.","The database stores product information.",false
+"The geologist collects rock fragments.","The orchestra rehearses a composition.",false
+"The telescope detects distant galaxies.","The observatory studies remote star systems.",true
+"The volcano releases hot ash.","The eruption sends heated material into the air.",true
+"The drummer performs a rhythm.","The percussionist plays a musical beat.",true
+"The spacecraft explores a celestial object.","The satellite investigates a distant world.",true
+"The saucepan contains boiling water.","The cooking pot holds heated liquid.",true
+"The telescope detects distant galaxies.","The saucepan contains boiling water.",false
+"The volcano releases hot ash.","The drummer performs a rhythm.",false
+"The spacecraft explores a celestial object.","The percussionist plays a musical beat.",false
+"The observatory studies remote star systems.","The saucepan contains boiling water.",false
+"The satellite investigates a distant world.","The volcano releases hot ash.",false
+"The quantum sensor detects subatomic particles.","The experimental apparatus measures microscopic phenomena.",true
+"The archaeologist examines ancient pottery.","The historian investigates prehistoric artifacts.",true
+"The bioluminescent organism emits light.","The luminous microorganism produces a visible glow.",true
+"The autonomous vehicle navigates obstacles.","The self-guided transport system avoids barriers.",true
+"The photosynthetic algae absorb sunlight.","The aquatic microorganisms convert solar energy.",true
+"The quantum sensor detects subatomic particles.","The archaeologist examines ancient pottery.",false
+"The bioluminescent organism emits light.","The autonomous vehicle navigates obstacles.",false
+"The photosynthetic algae absorb sunlight.","The quantum sensor detects subatomic particles.",false
+"The historian investigates prehistoric artifacts.","The autonomous vehicle navigates obstacles.",false
+"The luminous microorganism produces a visible glow.","The archaeologist examines ancient pottery.",false

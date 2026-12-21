@@ -1,31 +1,21 @@
 first_text,second_text,similar
-"The laptop processes data quickly.","The computer handles information at high speed.",true
-"The programmer fixes a software bug.","A developer corrects an error in the application.",true
-"The server stores customer records.","The machine saves information about its users.",true
-"The keyboard connects to the computer.","A computer is linked to its typing device.",true
-"The robot moves across the factory floor.","An automated machine travels through the production area.",true
-"A violin produces a warm sound.","The string instrument creates a rich tone.",true
-"The drummer keeps the rhythm.","The percussionist maintains the beat.",true
-"The pianist performs a classical piece.","A piano player plays a composition from the classical repertoire.",true
-"The telescope reveals distant galaxies.","The optical instrument shows faraway star systems.",true
-"The moon orbits around the Earth.","Earth's natural satellite travels around our planet.",true
-"Water boils in the cooking pot.","The liquid reaches its boiling point inside the saucepan.",true
-"She chops onions for dinner.","She cuts onions into small pieces for the evening meal.",true
-"The scientist examines a mineral sample.","The researcher studies a piece of natural rock.",true
-"Butter melts in the warm pan.","The solid fat becomes liquid in the heated skillet.",true
-"The volcano releases hot ash.","The mountain ejects heated volcanic material.",true
-"The laptop processes data quickly.","A violin produces a warm sound.",false
-"The programmer fixes a software bug.","The moon orbits around the Earth.",false
-"The server stores customer records.","She chops onions for dinner.",false
-"The keyboard connects to the computer.","The volcano releases hot ash.",false
-"The robot moves across the factory floor.","The pianist performs a classical piece.",false
-"A violin produces a warm sound.","Water boils in the cooking pot.",false
-"The drummer keeps the rhythm.","The telescope reveals distant galaxies.",false
-"The pianist performs a classical piece.","The scientist examines a mineral sample.",false
-"The telescope reveals distant galaxies.","The programmer fixes a software bug.",false
-"The moon orbits around the Earth.","The keyboard connects to the computer.",false
-"Water boils in the cooking pot.","The server stores customer records.",false
-"She chops onions for dinner.","The robot moves across the factory floor.",false
-"The scientist examines a mineral sample.","The drummer keeps the rhythm.",false
-"Butter melts in the warm pan.","The laptop processes data quickly.",false
-"The volcano releases hot ash.","The pianist performs a classical piece.",false
+"The vehicle drives along the highway.","The car travels down the motorway.",true
+"The musician plays a new melody.","The guitarist performs a fresh tune.",true
+"The scientist studies a distant world.","The astronomer observes a faraway planet.",true
+"The learner searches for useful facts.","The student looks for information.",true
+"The technician fixes a damaged circuit.","The engineer repairs a broken electronic connection.",true
+"The screen displays digital images.","A monitor shows pictures from a computer.",true
+"The band records a fresh album.","The music group makes a new album.",true
+"The geologist gathers small rock fragments.","The researcher collects small pieces of stone.",true
+"The scientist measures the temperature.","The laboratory measures how hot the sample is.",true
+"The children play near the house.","The kids have fun around our home.",true
+"The vehicle travels down the motorway.","The vocalist performs on stage.",false
+"The scientist studies a distant planet.","The children play around our house.",false
+"The monitor displays digital images.","The geologist collects rock fragments.",false
+"The engineer repairs a damaged circuit.","The soup has a rich flavor.",false
+"The guitarist plays a melody.","The keys are stored inside the drawer.",false
+"The student searches for information.","The car drives into the garage.",false
+"The band records a new album.","The metal is solid at room temperature.",false
+"The laboratory measures the temperature.","The football player kicks the ball.",false
+"The learner looks for useful facts.","The airplane flies through the clouds.",false
+"The technician fixes a broken electronic connection.","The children play around our house.",false

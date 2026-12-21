@@ -143,22 +143,6 @@ std::vector<std::string> TextTokenizer::tokenize(
                 tokens.push_back(currentToken);
                 currentToken.clear();
             }
-
-            // Ignore whitespace, but preserve punctuation.
-            if (category != UTF8PROC_CATEGORY_ZS &&
-                category != UTF8PROC_CATEGORY_ZL &&
-                category != UTF8PROC_CATEGORY_ZP &&
-                codepoint != '\t' &&
-                codepoint != '\n' &&
-                codepoint != '\r' &&
-                codepoint != '\f' &&
-                codepoint != '\v')
-            {
-                tokens.emplace_back(
-                    reinterpret_cast<const char*>(cursor),
-                    static_cast<std::size_t>(decodedLength)
-                );
-            }
         }
 
         cursor += decodedLength;

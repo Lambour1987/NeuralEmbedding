@@ -39,7 +39,7 @@ int main()
     // Basic ASCII and case folding
     check_tokens(
         tokenizer.tokenize("Hello, WORLD!"),
-        {"hello", ",", "world", "!"},
+        {"hello", "world"},
         "ASCII tokenization or case folding failed"
     );
 
@@ -65,13 +65,12 @@ int main()
         "Unicode NFC normalization failed"
     );
 
-    // Punctuation is preserved as separate tokens
+    // Punctuation is ignored
     check_tokens(
         tokenizer.tokenize("don't..."),
-        {"don", "'", "t", ".", ".", "."},
-        "Punctuation tokenization failed"
+        {"don", "t"},
+        "Punctuation should be ignored"
     );
-
     // Numbers
     check_tokens(
         tokenizer.tokenize("model 123"),
