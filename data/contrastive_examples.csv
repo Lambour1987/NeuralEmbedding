@@ -39,3 +39,67 @@ first_text,second_text,similar
 "Snow is covering the mountains.","The car drives along the highway.",false
 "She plays football every weekend.","The coffee is still hot.",false
 "He is reading a book quietly.","The bus stops near the school.",false
+"The desktop starts up in seconds.","The computer boots very quickly.",true
+"An engineer repairs a damaged circuit.","A technician fixes a broken electronic connection.",true
+"The database contains product details.","The software stores information about items.",true
+"A monitor displays digital images.","A screen shows pictures from a computer.",true
+"The wireless network connects several devices.","Multiple gadgets communicate through a WiFi connection.",true
+"The guitarist plays a melody.","A musician performs a tune on the guitar.",true
+"The orchestra rehearses a new piece.","The musicians practice a fresh composition together.",true
+"The singer performs on stage.","The vocalist gives a performance in front of an audience.",true
+"The flute produces a clear note.","The wind instrument creates a bright sound.",true
+"The band records a new album.","The music group makes a collection of songs.",true
+"The astronomer observes a distant planet.","The space researcher studies a faraway world.",true
+"The laboratory measures the temperature.","Scientists check how hot the sample is.",true
+"The geologist collects rock fragments.","A researcher gathers small pieces of stone.",true
+"The microscope reveals tiny organisms.","The optical device makes very small living things visible.",true
+"The experiment produces unexpected results.","The scientific test gives surprising findings.",true
+"She folds the clean laundry.","She neatly puts the washed clothes together.",true
+"He repairs the kitchen shelf.","He fixes the storage board in the kitchen.",true
+"They clean the windows every Saturday.","Every weekend they wash the glass panes.",true
+"She writes a shopping list.","She makes a list of items to buy.",true
+"He waters the plants in the garden.","He gives water to the flowers and shrubs outside.",true
+"The desktop starts up in seconds.","The guitarist plays a melody.",false
+"An engineer repairs a damaged circuit.","The singer performs on stage.",false
+"The database contains product details.","The astronomer observes a distant planet.",false
+"A monitor displays digital images.","She folds the clean laundry.",false
+"The wireless network connects several devices.","The orchestra rehearses a new piece.",false
+"The guitarist plays a melody.","The laboratory measures the temperature.",false
+"The orchestra rehearses a new piece.","He repairs the kitchen shelf.",false
+"The singer performs on stage.","The database contains product details.",false
+"The flute produces a clear note.","The microscope reveals tiny organisms.",false
+"The band records a new album.","They clean the windows every Saturday.",false
+"The astronomer observes a distant planet.","The desktop starts up in seconds.",false
+"The laboratory measures the temperature.","The wireless network connects several devices.",false
+"The geologist collects rock fragments.","The singer performs on stage.",false
+"The microscope reveals tiny organisms.","He waters the plants in the garden.",false
+"The experiment produces unexpected results.","The guitarist plays a melody.",false
+"She folds the clean laundry.","The database contains product details.",false
+"He repairs the kitchen shelf.","The astronomer observes a distant planet.",false
+"They clean the windows every Saturday.","The orchestra rehearses a new piece.",false
+"She writes a shopping list.","The flute produces a clear note.",false
+"He waters the plants in the garden.","An engineer repairs a damaged circuit.",false
+"The runner moves around the track.","The athlete runs along the circuit.",true
+"The student looks for information.","The learner searches for useful facts.",true
+"The airplane flies at high speed.","The aircraft travels very quickly.",true
+"The keys are stored inside the drawer.","The objects are kept within the cabinet.",true
+"The car drives into the garage.","The vehicle enters the parking building.",true
+"Our team wins the competition.","The group achieves victory in the contest.",true
+"The football player kicks the ball.","The soccer athlete strikes the ball.",true
+"The main point is easy to understand.","The central idea is simple to comprehend.",true
+"The soup has a rich flavor.","The meal has a strong and full taste.",true
+"The metal is solid at room temperature.","The material remains firm under normal conditions.",true
+"The engine increases its speed.","The motor becomes faster.",true
+"The children play around our house.","The kids have fun near our home.",true
+"The scientist examines a telescope.","The violinist performs a concert.",false
+"The airplane flies at high speed.","The soup has a rich flavor.",false
+"The student looks for information.","The metal is solid at room temperature.",false
+"The football player kicks the ball.","The keys are stored inside the drawer.",false
+"The car drives into the garage.","The children play around our house.",false
+"The engine increases its speed.","The scientist examines a telescope.",false
+"Our team wins the competition.","The soup has a rich flavor.",false
+"The main point is easy to understand.","The airplane flies at high speed.",false
+"The metal is solid at room temperature.","The football player kicks the ball.",false
+"The violinist performs a concert.","The car drives into the garage.",false
+"The keys are stored inside the drawer.","The engine increases its speed.",false
+"The children play around our house.","The student looks for information.",false

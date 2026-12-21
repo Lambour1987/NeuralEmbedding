@@ -14,106 +14,65 @@
 #include <string>
 #include <vector>
 #include <utility>
+#include <unordered_set>
 #include <algorithm>
-#include <random>
+#include <cstdint>
+#include <limits>
+
+struct ValidationResult
+{
+    std::string first_text;
+    std::string second_text;
+    bool expected_similar;
+    float similarity;
+};
 
 int main(int argc, char* argv[])
 {
-    if (argc != 3)
+    if (argc != 4 && argc != 5)
     {
         std::cerr
-            << "Usage: text_embedding_training <dataset.csv> <model.bin>\n";
+            << "Usage: text_embedding_training "
+            << "<training.csv> <holdout.csv> <model.bin> [seed]\n";
         return 1;
     }
 
     try
     {
-        const std::string dataset_path = argv[1];
-        const std::string model_path = argv[2];
+        const std::string training_path = argv[1];
+        const std::string holdout_path = argv[2];
+        const std::string model_path = argv[3];
 
-        // 1. Load the complete dataset.
+        std::uint32_t seed = 42;
+
+        if (argc == 5)
+        {
+            const unsigned long parsed_seed = std::stoul(argv[4]);
+
+            if (parsed_seed > std::numeric_limits<std::uint32_t>::max())
+            {
+                throw std::out_of_range("Seed exceeds uint32_t range.");
+            }
+
+            seed = static_cast<std::uint32_t>(parsed_seed);
+        }
+
+        // 1. Load training and independent holdout datasets.
         ContrastiveDatasetLoader loader;
-        ContrastiveDataset dataset = loader.load(dataset_path);
 
-        if (dataset.empty())
+        ContrastiveDataset training_dataset = loader.load(training_path);
+        ContrastiveDataset validation_dataset = loader.load(holdout_path);
+
+        if (training_dataset.empty())
         {
-            throw std::runtime_error("Dataset is empty.");
+            throw std::runtime_error("Training dataset is empty.");
         }
 
-        const std::vector<ContrastiveExample> examples =
-            dataset.get_batch(0, dataset.size());
-
-        // 2. Split positive and negative examples separately.
-        std::vector<ContrastiveExample> positive_examples;
-        std::vector<ContrastiveExample> negative_examples;
-
-        for (const ContrastiveExample& example : examples)
+        if (validation_dataset.empty())
         {
-            if (example.similar)
-            {
-                positive_examples.push_back(example);
-            }
-            else
-            {
-                negative_examples.push_back(example);
-            }
+            throw std::runtime_error("Holdout dataset is empty.");
         }
 
-        if (positive_examples.size() < 2 ||
-            negative_examples.size() < 2)
-        {
-            throw std::runtime_error(
-                "At least two positive and two negative examples are required."
-            );
-        }
-
-        // 3. Shuffle reproducibly and split 75/25.
-        std::mt19937 generator(42);
-
-        std::shuffle(
-            positive_examples.begin(),
-            positive_examples.end(),
-            generator
-        );
-
-        std::shuffle(
-            negative_examples.begin(),
-            negative_examples.end(),
-            generator
-        );
-
-        const std::size_t positive_validation_count =
-            positive_examples.size() / 4;
-
-        const std::size_t negative_validation_count =
-            negative_examples.size() / 4;
-
-        ContrastiveDataset training_dataset;
-        ContrastiveDataset validation_dataset;
-
-        for (std::size_t i = 0; i < positive_examples.size(); ++i)
-        {
-            if (i < positive_validation_count)
-            {
-                validation_dataset.add(positive_examples[i]);
-            }
-            else
-            {
-                training_dataset.add(positive_examples[i]);
-            }
-        }
-
-        for (std::size_t i = 0; i < negative_examples.size(); ++i)
-        {
-            if (i < negative_validation_count)
-            {
-                validation_dataset.add(negative_examples[i]);
-            }
-            else
-            {
-                training_dataset.add(negative_examples[i]);
-            }
-        }
 
         // 4. Build vocabulary using training data only.
         TextTokenizer tokenizer;
@@ -147,7 +106,7 @@ int main(int argc, char* argv[])
         Embedding embedding(
             vocabulary.size(),
             embedding_dimension,
-            42,
+            seed,
             0
         );
 
@@ -197,14 +156,47 @@ int main(int argc, char* argv[])
         float positive_similarity_sum = 0.0f;
         float negative_similarity_sum = 0.0f;
 
+        std::size_t total_validation_tokens = 0;
+        std::size_t unknown_validation_tokens = 0;
+        std::unordered_set<std::string> unique_unknown_tokens;
+
         std::size_t positive_count = 0;
         std::size_t negative_count = 0;
+        std::vector<ValidationResult> validation_results;
 
         const std::vector<ContrastiveExample> validation_examples =
             validation_dataset.get_batch(0, validation_dataset.size());
 
         for (const ContrastiveExample& example : validation_examples)
         {
+            const std::vector<std::string> first_tokens =
+            tokenizer.tokenize(example.first_text);
+
+            const std::vector<std::string> second_tokens =
+                tokenizer.tokenize(example.second_text);
+
+            for (const std::string& token : first_tokens)
+            {
+                ++total_validation_tokens;
+
+                if (vocabulary.getId(token) == vocabulary.getId("<UNK>"))
+                {
+                    ++unknown_validation_tokens;
+                    unique_unknown_tokens.insert(token);
+                }
+            }
+
+            for (const std::string& token : second_tokens)
+            {
+                ++total_validation_tokens;
+
+                if (vocabulary.getId(token) == vocabulary.getId("<UNK>"))
+                {
+                    ++unknown_validation_tokens;
+                    unique_unknown_tokens.insert(token);
+                }
+            }
+
             const Tensor first_embedding =
                 model.encode(example.first_text);
 
@@ -213,6 +205,14 @@ int main(int argc, char* argv[])
 
             const float similarity =
                 cosine_similarity(first_embedding, second_embedding);
+
+                validation_results.push_back({
+                example.first_text,
+                example.second_text,
+                example.similar,
+                similarity
+            });
+
 
             if (example.similar)
             {
@@ -225,6 +225,12 @@ int main(int argc, char* argv[])
                 ++negative_count;
             }
         }
+
+        const float unknown_token_percentage =
+        total_validation_tokens == 0
+            ? 0.0f
+            : 100.0f * static_cast<float>(unknown_validation_tokens) /
+            static_cast<float>(total_validation_tokens);
 
         if (positive_count == 0 || negative_count == 0)
         {
@@ -242,7 +248,88 @@ int main(int argc, char* argv[])
         const float similarity_difference =
             average_positive_similarity - average_negative_similarity;
 
+        std::size_t ranking_correct = 0;
+        std::size_t ranking_total = 0;
+
+        for (const ValidationResult& positive : validation_results)
+        {
+            if (!positive.expected_similar)
+            {
+                continue;
+            }
+
+            for (const ValidationResult& negative : validation_results)
+            {
+                if (negative.expected_similar)
+                {
+                    continue;
+                }
+
+                ++ranking_total;
+
+                if (positive.similarity > negative.similarity)
+                {
+                    ++ranking_correct;
+                }
+            }
+        }
+
+        const float pairwise_ranking_accuracy =
+            ranking_total == 0
+                ? 0.0f
+                : 100.0f * static_cast<float>(ranking_correct) /
+                static_cast<float>(ranking_total);
+
+        std::vector<std::string> sorted_unknown_tokens(
+            unique_unknown_tokens.begin(),
+            unique_unknown_tokens.end()
+        );
+
+        std::sort(
+            sorted_unknown_tokens.begin(),
+            sorted_unknown_tokens.end()
+        );
+
         std::cout << "\nValidation results:\n";
+
+        std::cout << "\nIndividual pair results:\n";
+
+        for (std::size_t i = 0; i < validation_results.size(); ++i)
+        {
+            const ValidationResult& result = validation_results[i];
+
+            std::cout << "\nPair " << (i + 1) << '\n';
+
+            std::cout << "Type: "
+                    << (result.expected_similar ? "POSITIVE" : "NEGATIVE")
+                    << '\n';
+
+            std::cout << "First: " << result.first_text << '\n';
+            std::cout << "Second: " << result.second_text << '\n';
+
+            std::cout << "Similarity: " << result.similarity << '\n';
+
+        }
+
+        std::cout << "Total validation tokens: "
+                << total_validation_tokens << '\n';
+
+        std::cout << "Unknown validation tokens: "
+                << unknown_validation_tokens << '\n';
+
+        std::cout << "Unique unknown tokens: "
+          << unique_unknown_tokens.size() << '\n';
+
+        std::cout << "\nUnique unknown token list:\n";
+
+        for (const std::string& token : sorted_unknown_tokens)
+        {
+            std::cout << "  " << token << '\n';
+        }
+
+        std::cout << "Unknown token percentage: "
+                << unknown_token_percentage << "%\n";
+
         std::cout << "Positive pairs: " << positive_count << '\n';
         std::cout << "Negative pairs: " << negative_count << '\n';
 
@@ -254,6 +341,15 @@ int main(int argc, char* argv[])
 
         std::cout << "Similarity difference: "
                   << similarity_difference << '\n';
+
+        std::cout << "Pairwise ranking: "
+          << ranking_correct << " / "
+          << ranking_total << '\n';
+
+        std::cout << "Pairwise ranking accuracy: "
+          << pairwise_ranking_accuracy << "%\n";
+
+
 
         if (similarity_difference > 0.0f)
         {
