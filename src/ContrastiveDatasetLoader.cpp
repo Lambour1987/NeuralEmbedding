@@ -125,7 +125,21 @@ ContrastiveDataset ContrastiveDatasetLoader::load(
         header.pop_back();
     }
 
-    if (header != "first_text,second_text,similar")
+    if (header.size() >= 3 &&
+        static_cast<unsigned char>(header[0]) == 0xEF &&
+        static_cast<unsigned char>(header[1]) == 0xBB &&
+        static_cast<unsigned char>(header[2]) == 0xBF)
+    {
+        header.erase(0, 3);
+    }
+
+    const std::vector<std::string> header_fields =
+    parse_csv_line(header);
+
+    if (header_fields.size() != 3 ||
+        header_fields[0] != "first_text" ||
+        header_fields[1] != "second_text" ||
+        header_fields[2] != "similar")
     {
         throw std::runtime_error(
             "Invalid contrastive dataset CSV header"

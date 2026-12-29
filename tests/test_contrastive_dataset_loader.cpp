@@ -72,6 +72,40 @@ int main()
         assert(dataset.empty());
         assert(dataset.size() == 0);
     }
+        // Test 3: Quoted CSV header
+    {
+        std::istringstream input(
+            "\"first_text\",\"second_text\",\"similar\"\n"
+            "\"The horse eats grass\",\"The horse eats plants\",true\n"
+        );
+
+        const ContrastiveDataset dataset = loader.load(input);
+
+        assert(dataset.size() == 1);
+
+        const auto examples = dataset.get_batch(0, 1);
+
+        assert(examples[0].first_text == "The horse eats grass");
+        assert(examples[0].second_text == "The horse eats plants");
+        assert(examples[0].similar);
+    }
+        // Test: UTF-8 BOM in CSV header
+    {
+        std::istringstream input(
+            "\xEF\xBB\xBF\"first_text\",\"second_text\",\"similar\"\n"
+            "\"The horse eats grass\",\"The horse eats plants\",true\n"
+        );
+
+        const ContrastiveDataset dataset = loader.load(input);
+
+        assert(dataset.size() == 1);
+
+        const auto examples = dataset.get_batch(0, 1);
+
+        assert(examples[0].first_text == "The horse eats grass");
+        assert(examples[0].second_text == "The horse eats plants");
+        assert(examples[0].similar);
+    }
 
     // Test 3: Commas and escaped quotes
     {
