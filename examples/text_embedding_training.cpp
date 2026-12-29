@@ -348,7 +348,7 @@ int main(int argc, char* argv[])
         }
 
 
-        // 4. Build vocabulary using training data only.
+        // 2. Build vocabulary using training data only.
         TextTokenizer tokenizer;
         Vocabulary vocabulary;
 
@@ -372,7 +372,7 @@ int main(int argc, char* argv[])
 
         vocabulary.freeze();
 
-        // 5. Initialize embedding model and optimizer.
+        // 3. Initialize embedding model and optimizer.
         constexpr std::size_t embedding_dimension = 8;
         constexpr std::size_t epochs = 100;
         constexpr std::size_t batch_size = 3;
@@ -382,6 +382,28 @@ int main(int argc, char* argv[])
             embedding_dimension,
             seed,
             0
+        );
+
+        // Preserve the exact initial weights for baseline evaluation.
+        Embedding baseline_embedding = embedding;
+
+        // Save and reload the untrained baseline model.
+        EmbeddingModelSerializer serializer;
+
+        const std::string baseline_model_path =
+            model_path + ".baseline";
+
+        serializer.save(
+            baseline_embedding,
+            vocabulary,
+            baseline_model_path
+        );
+
+        LoadedEmbeddingModel loaded_baseline =
+            serializer.load(baseline_model_path);
+
+        TextEmbeddingModel baseline_model(
+            std::move(loaded_baseline)
         );
 
         MeanPooling pooling;
@@ -395,7 +417,7 @@ int main(int argc, char* argv[])
             optimizer
         );
 
-        // 6. Train using training data only.
+        // 4. Train using training data only.
         ContrastiveTrainingLoop training_loop(trainer);
 
         const std::vector<float> epoch_losses =
@@ -417,8 +439,7 @@ int main(int argc, char* argv[])
         std::cout << "Final training loss: "
                   << epoch_losses.back() << '\n';
 
-        // 7. Save and reload the trained model.
-        EmbeddingModelSerializer serializer;
+        // 5. Save and reload the trained model.
         serializer.save(embedding, vocabulary, model_path);
 
         std::cout << "Model saved to: " << model_path << '\n';
@@ -461,12 +482,15 @@ int main(int argc, char* argv[])
                 << high_oov_dataset.size() << '\n';
 
 
-                // 8. Evaluate training and holdout data using the same model.
+                // 6. Evaluate training and holdout data using the same model.
         const EvaluationResult training_evaluation =
             evaluate_model(model, training_dataset);
 
         const EvaluationResult validation_evaluation =
             evaluate_model(model, validation_dataset);
+
+            const EvaluationResult baseline_evaluation =
+            evaluate_model(baseline_model, known_vocabulary_dataset);
 
             std::cout << "\n=== OOV GROUP EVALUATION ===\n";
 
@@ -497,6 +521,9 @@ int main(int argc, char* argv[])
                   << training_evaluation.similarity_difference << '\n';
         std::cout << "Pairwise ranking accuracy: "
                   << training_evaluation.pairwise_ranking_accuracy << "%\n";
+        std::cout << "\nBaseline evaluation (untrained):\n";
+        std::cout << "Pairwise ranking accuracy: "
+          << baseline_evaluation.pairwise_ranking_accuracy << "%\n";
 
         std::cout << "\nHoldout evaluation:\n";
         std::cout << "Average positive similarity: "
@@ -507,7 +534,12 @@ int main(int argc, char* argv[])
                   << validation_evaluation.similarity_difference << '\n';
         std::cout << "Pairwise ranking accuracy: "
                   << validation_evaluation.pairwise_ranking_accuracy << "%\n";
+        std::cout << "\nTraining improvement over baseline: "
+                  << validation_evaluation.pairwise_ranking_accuracy -
+                    baseline_evaluation.pairwise_ranking_accuracy
+                  << " percentage points\n";
 
+        
         return 0;
     }
     catch (const std::exception& exception)
