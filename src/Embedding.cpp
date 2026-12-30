@@ -8,6 +8,7 @@
 #include <random>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -561,9 +562,10 @@ std::vector<Parameter*> Embedding::parameters()
     return {&weights_parameter_};
 }
 
-void Embedding::apply_parameter_updates(
+Embedding::PreparedParameterUpdates
+Embedding::prepare_parameter_updates(
     const std::vector<ParameterUpdate>& updates
-)
+) const
 {
     if (updates.size() != 1)
     {
@@ -575,11 +577,59 @@ void Embedding::apply_parameter_updates(
     if (updates[0].name != weights_parameter_.name)
     {
         throw std::invalid_argument(
-            "Unknown embedding parameter update: " + updates[0].name
+            "Embedding received an unknown parameter update."
         );
     }
 
-    Tensor updated_weights(updates[0].value);
+    const Tensor& updated_weights = updates[0].value;
 
-    apply_parameter_update(std::move(updated_weights));
+    if (updated_weights.shape() != weights_.shape())
+    {
+        throw std::invalid_argument(
+            "Updated embedding weights have an invalid shape."
+        );
+    }
+
+    for (float value : updated_weights.data())
+    {
+        if (!std::isfinite(value))
+        {
+            throw std::invalid_argument(
+                "Updated embedding weights contain non-finite values."
+            );
+        }
+    }
+
+    std::vector<float> updated_data = updated_weights.data();
+
+    if (padding_idx_.has_value())
+    {
+        const std::size_t padding_offset =
+            static_cast<std::size_t>(*padding_idx_) * embedding_dim_;
+
+        for (std::size_t i = 0; i < embedding_dim_; ++i)
+        {
+            updated_data[padding_offset + i] = 0.0f;
+        }
+    }
+
+    return PreparedParameterUpdates{
+        Tensor(std::move(updated_data), weights_.shape())
+    };
 }
+
+    void Embedding::commit_parameter_updates(
+        PreparedParameterUpdates&& prepared
+    ) noexcept
+    {
+        weights_.swap(prepared.weights);
+        invalidate_forward_cache();
+    }
+
+    void Embedding::apply_parameter_updates(
+        const std::vector<ParameterUpdate>& updates
+    )
+    {
+        auto prepared = prepare_parameter_updates(updates);
+        commit_parameter_updates(std::move(prepared));
+    }

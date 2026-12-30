@@ -14,6 +14,12 @@
 class Embedding : public Trainable
 {
 public:
+
+    struct PreparedParameterUpdates
+    {
+        Tensor weights;
+    };
+
     Embedding(
         std::size_t vocabulary_size,
         std::size_t embedding_dim,
@@ -47,6 +53,16 @@ public:
 
     // Reset all gradients to zero.
     void zero_grad();
+
+    // Prepare validated updates without modifying the current weights.
+    PreparedParameterUpdates prepare_parameter_updates(
+        const std::vector<ParameterUpdate>& updates
+    ) const;
+
+    // Commit prepared updates without throwing.
+    void commit_parameter_updates(
+        PreparedParameterUpdates&& prepared
+    ) noexcept;
 
     // Apply validated embedding weight updates.
     void apply_parameter_update(Tensor&& updated_weights);

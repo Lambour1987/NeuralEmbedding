@@ -2,6 +2,8 @@
 
 
 #include "TextContrastiveTrainer.h"
+#include "TrainableTextEncoder.h"
+#include "GRUEncoder.h"
 
 #include "Loss.h"
 
@@ -11,17 +13,141 @@
 #include <vector>
 #include <utility>
 
+namespace
+{
+    class CombinedTextTrainable : public Trainable
+    {
+    public:
+        CombinedTextTrainable(
+            Embedding& embedding,
+            TrainableTextEncoder* encoder
+        )
+            : embedding_(embedding),
+              encoder_(encoder)
+        {
+        }
+
+        std::vector<Parameter*> parameters() override
+        {
+            std::vector<Parameter*> result = embedding_.parameters();
+
+            if (encoder_ != nullptr)
+            {
+                const auto encoder_parameters = encoder_->parameters();
+
+                result.insert(
+                    result.end(),
+                    encoder_parameters.begin(),
+                    encoder_parameters.end()
+                );
+            }
+
+            return result;
+        }
+
+        void apply_parameter_updates(
+            const std::vector<ParameterUpdate>& updates
+        ) override
+        {
+            const auto embedding_parameters = embedding_.parameters();
+
+            std::vector<ParameterUpdate> embedding_updates;
+            std::vector<ParameterUpdate> encoder_updates;
+
+            for (const ParameterUpdate& update : updates)
+            {
+                bool matched = false;
+
+                for (const Parameter* parameter : embedding_parameters)
+                {
+                    if (parameter->name == update.name)
+                    {
+                        embedding_updates.push_back(update);
+                        matched = true;
+                        break;
+                    }
+                }
+
+                if (matched)
+                {
+                    continue;
+                }
+
+                if (encoder_ != nullptr)
+                {
+                    const auto encoder_parameters = encoder_->parameters();
+
+                    for (const Parameter* parameter : encoder_parameters)
+                    {
+                        if (parameter->name == update.name)
+                        {
+                            encoder_updates.push_back(update);
+                            matched = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!matched)
+                {
+                    throw std::invalid_argument(
+                        "Unknown combined model parameter: " + update.name
+                    );
+                }
+            }
+
+            // Prepare both modules before modifying either one.
+            auto prepared_embedding =
+                embedding_.prepare_parameter_updates(embedding_updates);
+
+            if (encoder_ != nullptr)
+            {
+                auto* gru = dynamic_cast<GRUEncoder*>(encoder_);
+
+                if (gru == nullptr)
+                {
+                    throw std::invalid_argument(
+                        "Unsupported trainable text encoder."
+                    );
+                }
+
+                auto prepared_encoder =
+                    gru->prepare_parameter_updates(encoder_updates);
+
+                // Both commits are noexcept.
+                embedding_.commit_parameter_updates(
+                    std::move(prepared_embedding)
+                );
+
+                gru->commit_parameter_updates(
+                    std::move(prepared_encoder)
+                );
+            }
+            else
+            {
+                embedding_.commit_parameter_updates(
+                    std::move(prepared_embedding)
+                );
+            }
+        }
+
+    private:
+        Embedding& embedding_;
+        TrainableTextEncoder* encoder_;
+    };
+}
+
 TextContrastiveTrainer::TextContrastiveTrainer(
     TextTokenizer& tokenizer,
     Vocabulary& vocabulary,
     Embedding& embedding,
-    MeanPooling& pooling,
+    TextEncoder& encoder,
     TrainableOptimizer& optimizer
 )
     : tokenizer_(tokenizer),
       vocabulary_(vocabulary),
       embedding_(embedding),
-      pooling_(pooling),
+      encoder_(encoder),
       optimizer_(optimizer)
 {
     if (!vocabulary_.isFrozen())
@@ -124,6 +250,12 @@ float TextContrastiveTrainer::train_batch(
     // Reset gradients once for the entire batch.
     embedding_.zero_grad();
 
+    if (auto* trainable_encoder =
+        dynamic_cast<TrainableTextEncoder*>(&encoder_))
+    {
+        trainable_encoder->zero_grad();
+    }
+
     const float gradient_scale =
         1.0f / static_cast<float>(examples.size());
 
@@ -140,7 +272,15 @@ float TextContrastiveTrainer::train_batch(
     }
 
     // Update parameters once using the averaged gradients.
-    optimizer_.step(embedding_);
+    auto* trainable_encoder =
+    dynamic_cast<TrainableTextEncoder*>(&encoder_);
+
+    CombinedTextTrainable combined_model(
+    embedding_,
+    trainable_encoder
+);
+
+optimizer_.step(combined_model);
 
     return total_loss / static_cast<float>(examples.size());
 }
@@ -170,13 +310,13 @@ float TextContrastiveTrainer::process_example(
         embedding_.forward(first_ids);
 
     Tensor first_sentence_embedding =
-        pooling_.forward(first_token_embeddings, first_ids, 0);
+        encoder_.forward(first_token_embeddings, first_ids, 0);
 
     Tensor second_token_embeddings =
         embedding_.forward(second_ids);
 
     Tensor second_sentence_embedding =
-        pooling_.forward(second_token_embeddings, second_ids, 0);
+        encoder_.forward(second_token_embeddings, second_ids, 0);
 
     // Calculate contrastive loss and sentence gradients.
     const float loss = contrastive_loss(
@@ -224,20 +364,20 @@ float TextContrastiveTrainer::process_example(
     // Backward pass for the first text.
     first_token_embeddings = embedding_.forward(first_ids);
 
-    pooling_.forward(first_token_embeddings, first_ids, 0);
+    encoder_.forward(first_token_embeddings, first_ids, 0);
 
     Tensor first_token_gradients =
-        pooling_.backward(first_scaled_gradient);
+        encoder_.backward(first_scaled_gradient);
 
     embedding_.backward(first_token_gradients, true);
 
     // Backward pass for the second text.
     second_token_embeddings = embedding_.forward(second_ids);
 
-    pooling_.forward(second_token_embeddings, second_ids, 0);
+    encoder_.forward(second_token_embeddings, second_ids, 0);
 
     Tensor second_token_gradients =
-        pooling_.backward(second_scaled_gradient);
+        encoder_.backward(second_scaled_gradient);
 
     embedding_.backward(second_token_gradients, true);
 

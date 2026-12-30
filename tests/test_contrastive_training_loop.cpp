@@ -3,6 +3,7 @@
 
 #include "ContrastiveTrainingLoop.h"
 #include "TrainableGradientDescent.h"
+#include "MeanPooling.h"
 
 #include <cassert>
 #include <cmath>

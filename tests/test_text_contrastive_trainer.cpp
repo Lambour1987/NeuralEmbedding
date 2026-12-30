@@ -3,6 +3,8 @@
 
 #include "TextContrastiveTrainer.h"
 #include "TrainableGradientDescent.h"
+#include "MeanPooling.h"
+#include "GRUEncoder.h"
 
 #include <cmath>
 #include <iostream>
@@ -225,6 +227,106 @@ namespace
         check(
             weights_changed,
             "Embedding weights should change after a training step."
+        );
+    }
+
+        void test_gru_and_embedding_weights_are_updated()
+    {
+        TextTokenizer tokenizer;
+        Vocabulary vocabulary;
+
+        prepare_vocabulary(tokenizer, vocabulary);
+
+        constexpr std::size_t embedding_dim = 8;
+
+        Embedding embedding(vocabulary.size(), embedding_dim, 42, 0);
+        GRUEncoder encoder(embedding_dim, 42);
+        TrainableGradientDescent optimizer(0.01f);
+
+        TextContrastiveTrainer trainer(
+            tokenizer,
+            vocabulary,
+            embedding,
+            encoder,
+            optimizer
+        );
+
+        const std::vector<float> embedding_before =
+            embedding.weights().data();
+
+        const auto gru_parameters_before = encoder.parameters();
+
+        std::vector<std::vector<float>> gru_weights_before;
+
+        for (const Parameter* parameter : gru_parameters_before)
+        {
+            gru_weights_before.push_back(parameter->value->data());
+        }
+
+        const float loss = trainer.train_step(
+            "The cat sits.",
+            "The dog runs.",
+            true
+        );
+
+        check(
+            std::isfinite(loss),
+            "GRU training loss should be finite."
+        );
+
+        const std::vector<float> embedding_after =
+            embedding.weights().data();
+
+        bool embedding_changed = false;
+
+        for (std::size_t i = 0; i < embedding_before.size(); ++i)
+        {
+            if (std::abs(embedding_before[i] - embedding_after[i]) > 1e-7f)
+            {
+                embedding_changed = true;
+                break;
+            }
+        }
+
+        check(
+            embedding_changed,
+            "Embedding weights should change during GRU training."
+        );
+
+        const auto gru_parameters_after = encoder.parameters();
+
+        check(
+            gru_parameters_before.size() == gru_parameters_after.size(),
+            "GRU parameter count should remain unchanged."
+        );
+
+        bool gru_changed = false;
+
+        for (std::size_t p = 0; p < gru_parameters_after.size(); ++p)
+        {
+            const auto& weights_after =
+                gru_parameters_after[p]->value->data();
+
+            for (std::size_t i = 0; i < weights_after.size(); ++i)
+            {
+                if (std::abs(
+                        gru_weights_before[p][i] - weights_after[i]
+                    ) > 1e-7f)
+                {
+                    gru_changed = true;
+                    break;
+                }
+            }
+
+            if (gru_changed)
+            {
+                break;
+            }
+        }
+
+        check(
+            gru_changed,
+            "GRU parameters should change during training."
         );
     }
 
@@ -495,6 +597,7 @@ int main()
         test_duplicate_batch_matches_single_step();
         test_empty_batch_is_rejected();
         test_empty_text_in_batch_is_rejected();
+        test_gru_and_embedding_weights_are_updated();
 
         std::cout << "All TextContrastiveTrainer tests passed.\n";
         return 0;

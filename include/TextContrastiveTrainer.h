@@ -1,12 +1,13 @@
 //17-12-26
 
 
+
 #pragma once
 
 #include "TextTokenizer.h"
 #include "Vocabulary.h"
 #include "Embedding.h"
-#include "MeanPooling.h"
+#include "TextEncoder.h"
 #include "TrainableOptimizer.h"
 
 #include <string>
@@ -26,7 +27,7 @@ public:
         TextTokenizer& tokenizer,
         Vocabulary& vocabulary,
         Embedding& embedding,
-        MeanPooling& pooling,
+        TextEncoder& encoder,
         TrainableOptimizer& optimizer
     );
 
@@ -46,7 +47,7 @@ private:
     TextTokenizer& tokenizer_;
     Vocabulary& vocabulary_;
     Embedding& embedding_;
-    MeanPooling& pooling_;
+    TextEncoder& encoder_;
     TrainableOptimizer& optimizer_;
 
     float process_example(

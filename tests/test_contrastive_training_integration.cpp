@@ -3,7 +3,9 @@
 #include "TrainableGradientDescent.h"
 #include "ContrastiveTrainingLoop.h"
 #include "EmbeddingModelSerializer.h"
+#include "MeanPooling.h"
 #include "TensorOps.h"
+
 
 #include <cassert>
 #include <cmath>

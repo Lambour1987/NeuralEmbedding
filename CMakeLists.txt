@@ -83,6 +83,7 @@ add_library(neural_engine STATIC
     src/TrainableGradientDescent.cpp
     src/TrainableAdam.cpp
     src/MeanPooling.cpp
+    src/GRUEncoder.cpp
     src/TextContrastiveTrainer.cpp
     src/ContrastiveDataset.cpp
     src/ContrastiveDatasetLoader.cpp
@@ -473,6 +474,14 @@ add_engine_test(
     test_mean_pooling
     MeanPoolingTests
     tests/test_mean_pooling.cpp
+    LINK_ENGINE
+    ENABLE_WARNINGS
+)
+
+add_engine_test(
+    test_gru_encoder
+    GRUEncoderTests
+    tests/test_gru_encoder.cpp
     LINK_ENGINE
     ENABLE_WARNINGS
 )

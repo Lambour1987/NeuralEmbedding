@@ -62,6 +62,13 @@ public:
         return data_.size();
     }
 
+    void swap(Tensor& other) noexcept
+    {
+        data_.swap(other.data_);
+        shape_.swap(other.shape_);
+        strides_.swap(other.strides_);
+    }
+
 private:
     std::vector<float> data_;
     std::vector<std::size_t> shape_;
