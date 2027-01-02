@@ -2,6 +2,8 @@
 
 
 #include "EmbeddingModelSerializer.h"
+#include "GRUEncoder.h"
+#include "MeanPooling.h"
 
 #include <cstdint>
 #include <fstream>
@@ -17,7 +19,8 @@
 namespace
 {
     constexpr char MODEL_MAGIC[] = "NEURAL_EMBEDDING_MODEL";
-    constexpr std::uint32_t MODEL_VERSION = 1;
+    constexpr std::uint32_t MODEL_VERSION = 2;
+    constexpr std::uint32_t LEGACY_MODEL_VERSION = 1;
 
     template <typename T>
     void write_value(std::ostream& stream, const T& value)
@@ -122,10 +125,29 @@ namespace
         return temporaryPath;
     }
 }
+
 void EmbeddingModelSerializer::save(
     const Embedding& embedding,
     const Vocabulary& vocabulary,
-    const std::string& filepath) const
+    const std::string& filepath
+) const
+{
+    MeanPooling encoder;
+
+    save(
+        embedding,
+        vocabulary,
+        static_cast<const TextEncoder&>(encoder),
+        filepath
+    );
+}
+
+void EmbeddingModelSerializer::save(
+    const Embedding& embedding,
+    const Vocabulary& vocabulary,
+    const TextEncoder& encoder,
+    const std::string& filepath
+) const
 {
     if (!vocabulary.isFrozen())
     {
@@ -138,6 +160,42 @@ void EmbeddingModelSerializer::save(
     {
         throw std::invalid_argument(
             "Vocabulary size does not match embedding size."
+        );
+    }
+
+    TextEncoderType encoderType;
+    std::size_t hiddenSize = 0;
+    std::vector<ParameterUpdate> encoderParameters;
+
+    if (dynamic_cast<const MeanPooling*>(&encoder) != nullptr)
+    {
+        encoderType = TextEncoderType::MeanPooling;
+    }
+    else if (const auto* gru = dynamic_cast<const GRUEncoder*>(&encoder))
+    {
+        encoderType = TextEncoderType::GRU;
+        hiddenSize = gru->hidden_size();
+
+        if (hiddenSize != embedding.embedding_dim())
+        {
+            throw std::invalid_argument(
+                "GRU hidden size does not match embedding dimension."
+            );
+        }
+
+        encoderParameters = gru->get_parameter_values();
+
+        if (encoderParameters.size() != 9)
+        {
+            throw std::invalid_argument(
+                "GRU encoder must contain exactly nine parameters."
+            );
+        }
+    }
+    else
+    {
+        throw std::invalid_argument(
+            "Unsupported text encoder type."
         );
     }
 
@@ -213,6 +271,83 @@ void EmbeddingModelSerializer::save(
             write_value(file, weight);
         }
 
+        // Encoder metadata
+        write_value(
+            file,
+            static_cast<std::uint32_t>(encoderType)
+        );
+
+        write_value(
+            file,
+            static_cast<std::uint64_t>(hiddenSize)
+        );
+
+        write_value(
+            file,
+            static_cast<std::uint32_t>(encoderParameters.size())
+        );
+
+        // Encoder parameters
+        for (const ParameterUpdate& parameter : encoderParameters)
+        {
+            if (parameter.name.empty() ||
+                parameter.name.size() >
+                    static_cast<std::size_t>(
+                        std::numeric_limits<std::streamsize>::max()))
+            {
+                throw std::invalid_argument(
+                    "Invalid encoder parameter name."
+                );
+            }
+
+            write_value(
+                file,
+                static_cast<std::uint64_t>(parameter.name.size())
+            );
+
+            file.write(
+                parameter.name.data(),
+                static_cast<std::streamsize>(parameter.name.size())
+            );
+
+            if (!file)
+            {
+                throw std::runtime_error(
+                    "Failed to write encoder parameter name."
+                );
+            }
+
+            const auto& shape = parameter.value.shape();
+
+            if (shape.empty() ||
+                shape.size() >
+                    static_cast<std::size_t>(
+                        std::numeric_limits<std::uint32_t>::max()))
+            {
+                throw std::invalid_argument(
+                    "Invalid encoder parameter shape."
+                );
+            }
+
+            write_value(
+                file,
+                static_cast<std::uint32_t>(shape.size())
+            );
+
+            for (const std::size_t dimension : shape)
+            {
+                write_value(
+                    file,
+                    static_cast<std::uint64_t>(dimension)
+                );
+            }
+
+            for (const float value : parameter.value.data())
+            {
+                write_value(file, value);
+            }
+        }
+
         file.flush();
 
         if (!file)
@@ -267,7 +402,8 @@ LoadedEmbeddingModel EmbeddingModelSerializer::load(
     const std::uint32_t version =
         read_value<std::uint32_t>(file);
 
-    if (version != MODEL_VERSION)
+    if (version != LEGACY_MODEL_VERSION &&
+    version != MODEL_VERSION)
     {
         throw std::runtime_error(
             "Unsupported embedding model version."
@@ -394,7 +530,7 @@ if (weightCount >
         weight = read_value<float>(file);
     }
 
-    if (paddingIndex.has_value())
+        if (paddingIndex.has_value())
     {
         const std::size_t paddingOffset =
             static_cast<std::size_t>(*paddingIndex) * embeddingDim;
@@ -407,6 +543,155 @@ if (weightCount >
                     "Stored embedding padding row must contain only zeros."
                 );
             }
+        }
+    }
+
+    TextEncoderType encoderType = TextEncoderType::MeanPooling;
+    std::size_t encoderHiddenSize = 0;
+    std::vector<ParameterUpdate> encoderParameters;
+
+    if (version == MODEL_VERSION)
+    {
+        const std::uint32_t storedEncoderType =
+            read_value<std::uint32_t>(file);
+
+        if (storedEncoderType !=
+                static_cast<std::uint32_t>(TextEncoderType::MeanPooling) &&
+            storedEncoderType !=
+                static_cast<std::uint32_t>(TextEncoderType::GRU))
+        {
+            throw std::runtime_error(
+                "Unsupported text encoder type."
+            );
+        }
+
+        encoderType = static_cast<TextEncoderType>(storedEncoderType);
+
+        const std::uint64_t storedHiddenSize =
+            read_value<std::uint64_t>(file);
+
+        const std::uint32_t parameterCount =
+            read_value<std::uint32_t>(file);
+
+        if (encoderType == TextEncoderType::MeanPooling)
+        {
+            if (storedHiddenSize != 0 || parameterCount != 0)
+            {
+                throw std::runtime_error(
+                    "Invalid MeanPooling encoder metadata."
+                );
+            }
+        }
+        else
+        {
+            encoderHiddenSize = checked_size(
+                storedHiddenSize,
+                "Invalid GRU hidden size."
+            );
+
+            if (encoderHiddenSize != embeddingDim ||
+                parameterCount != 9)
+            {
+                throw std::runtime_error(
+                    "Invalid GRU encoder metadata."
+                );
+            }
+        }
+
+        for (std::uint32_t i = 0; i < parameterCount; ++i)
+        {
+            const std::uint64_t nameLength =
+                read_value<std::uint64_t>(file);
+
+            if (nameLength == 0 ||
+                nameLength >
+                    static_cast<std::uint64_t>(
+                        std::numeric_limits<std::size_t>::max()) ||
+                nameLength >
+                    static_cast<std::uint64_t>(
+                        std::numeric_limits<std::streamsize>::max()))
+            {
+                throw std::runtime_error(
+                    "Invalid encoder parameter name length."
+                );
+            }
+
+            std::string name(
+                static_cast<std::size_t>(nameLength),
+                '\0'
+            );
+
+            file.read(
+                name.data(),
+                static_cast<std::streamsize>(nameLength)
+            );
+
+            if (!file)
+            {
+                throw std::runtime_error(
+                    "Incomplete encoder parameter name."
+                );
+            }
+
+            const std::uint32_t rank =
+                read_value<std::uint32_t>(file);
+
+            if (rank == 0 || rank > 2)
+            {
+                throw std::runtime_error(
+                    "Invalid encoder parameter rank."
+                );
+            }
+
+            std::vector<std::size_t> shape;
+            shape.reserve(rank);
+
+            std::size_t elementCount = 1;
+
+            for (std::uint32_t dimensionIndex = 0;
+                 dimensionIndex < rank;
+                 ++dimensionIndex)
+            {
+                const std::size_t dimension = checked_size(
+                    read_value<std::uint64_t>(file),
+                    "Invalid encoder parameter dimension."
+                );
+
+                if (elementCount >
+                    std::numeric_limits<std::size_t>::max() / dimension)
+                {
+                    throw std::runtime_error(
+                        "Encoder parameter dimensions overflow."
+                    );
+                }
+
+                elementCount *= dimension;
+                shape.push_back(dimension);
+            }
+
+            if (elementCount >
+                static_cast<std::size_t>(
+                    std::numeric_limits<std::streamsize>::max()
+                ) / sizeof(float))
+            {
+                throw std::runtime_error(
+                    "Encoder parameter is too large."
+                );
+            }
+
+            std::vector<float> values(elementCount);
+
+            for (float& value : values)
+            {
+                value = read_value<float>(file);
+            }
+
+            encoderParameters.emplace_back(
+                ParameterUpdate{
+                    std::move(name),
+                    Tensor(std::move(values), std::move(shape))
+                }
+            );
         }
     }
 
@@ -433,8 +718,14 @@ if (weightCount >
         std::move(loadedWeights)
     );
 
-    return LoadedEmbeddingModel(
+        LoadedEmbeddingModel loadedModel(
         std::move(vocabulary),
         std::move(embedding)
     );
+
+    loadedModel.encoder_type = encoderType;
+    loadedModel.encoder_hidden_size = encoderHiddenSize;
+    loadedModel.encoder_parameters = std::move(encoderParameters);
+
+    return loadedModel;
 }

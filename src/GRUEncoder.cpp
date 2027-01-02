@@ -1,9 +1,7 @@
 //30-12-2026
 
-
 #include "GRUEncoder.h"
 #include "Initializers.h"
-
 
 #include <cmath>
 #include <numeric>
@@ -395,15 +393,14 @@ Tensor GRUEncoder::forward(
                 );
             }
         }
-
-        next_cache[time] = TimeStepCache{
-            std::move(input),
-            previous_hidden,
-            std::move(update_gate),
-            std::move(reset_gate),
-            std::move(reset_hidden),
-            std::move(candidate),
-            hidden,
+            next_cache[time] = TimeStepCache{
+                std::move(input),
+                previous_hidden,
+                std::move(update_gate),
+                std::move(reset_gate),
+                std::move(reset_hidden),
+                std::move(candidate),
+                hidden,
             true
         };
     }
@@ -426,9 +423,9 @@ Tensor GRUEncoder::forward(
         );
     }
 
-    Tensor output(
-        hidden,
-        {hidden_size}
+        Tensor output(
+            hidden,
+            {hidden_size}
     );
 
     // Commit the forward cache only after successful computation.
@@ -759,6 +756,23 @@ std::vector<Parameter*> GRUEncoder::parameters()
         &candidate_input_parameter_,
         &candidate_recurrent_parameter_,
         &candidate_bias_parameter_
+    };
+}
+
+std::vector<ParameterUpdate> GRUEncoder::get_parameter_values() const
+{
+    return {
+        {"gru.update.input_weights", update_input_weights_},
+        {"gru.update.recurrent_weights", update_recurrent_weights_},
+        {"gru.update.bias", update_bias_},
+
+        {"gru.reset.input_weights", reset_input_weights_},
+        {"gru.reset.recurrent_weights", reset_recurrent_weights_},
+        {"gru.reset.bias", reset_bias_},
+
+        {"gru.candidate.input_weights", candidate_input_weights_},
+        {"gru.candidate.recurrent_weights", candidate_recurrent_weights_},
+        {"gru.candidate.bias", candidate_bias_}
     };
 }
 

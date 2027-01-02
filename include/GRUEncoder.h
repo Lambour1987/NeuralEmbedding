@@ -50,6 +50,13 @@ public:
         PreparedParameterUpdates&& prepared
     ) noexcept;
 
+    std::vector<ParameterUpdate> get_parameter_values() const;
+
+    std::size_t hidden_size() const noexcept
+    {
+        return hidden_size_;
+    }
+
 private:
     struct TimeStepCache
         {
