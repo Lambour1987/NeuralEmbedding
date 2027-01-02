@@ -2,6 +2,8 @@
 
 #include "EmbeddingModelSerializer.h"
 #include "TextEmbeddingModel.h"
+#include "GRUEncoder.h"
+#include "TextTokenizer.h"
 
 #include <cassert>
 #include <cmath>
@@ -86,6 +88,66 @@ namespace
         std::remove(filepath.c_str());
     }
 }
+    void test_gru_inference_preserved_after_save_load()
+    {
+        const std::string filepath =
+            "test_gru_text_embedding_model.tmp";
+
+        try
+        {
+            Vocabulary vocabulary;
+            vocabulary.addToken("cat");
+            vocabulary.addToken("dog");
+            vocabulary.freeze();
+
+            Embedding embedding(
+                vocabulary.size(),
+                4,
+                42,
+                0
+            );
+
+            GRUEncoder encoder(4, 42);
+
+            const std::string text = "cat dog";
+
+            TextTokenizer tokenizer;
+            const auto tokens = tokenizer.tokenize(text);
+            const auto tokenIds = vocabulary.encode(tokens);
+
+            const Tensor expected = encoder.forward(
+                embedding.forward(tokenIds),
+                tokenIds,
+                embedding.padding_idx()
+            );
+
+            EmbeddingModelSerializer serializer;
+
+            serializer.save(
+                embedding,
+                vocabulary,
+                static_cast<const TextEncoder&>(encoder),
+                filepath
+            );
+
+            LoadedEmbeddingModel loaded =
+                serializer.load(filepath);
+
+            TextEmbeddingModel model(std::move(loaded));
+
+            const Tensor actual = model.encode(text);
+
+            assert(actual.shape() == expected.shape());
+            assert(actual.data() == expected.data());
+
+            std::remove(filepath.c_str());
+        }
+        catch (...)
+        {
+            std::remove(filepath.c_str());
+            throw;
+        }
+    }
 
     void test_constructor_rejects_vocabulary_size_mismatch()
     {
@@ -153,7 +215,8 @@ int main()
     test_text_embedding_model_encode();
     test_constructor_rejects_vocabulary_size_mismatch();
     test_constructor_rejects_padding_index_mismatch();
-
+    test_gru_inference_preserved_after_save_load();
+    
     std::cout
         << "All TextEmbeddingModel tests passed."
         << std::endl;
